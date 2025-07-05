@@ -15,7 +15,10 @@ class AnimatedMeshGradientView extends StatelessWidget {
           Colors.green,
           Colors.yellow,
         ],
-        options: AnimatedMeshGradientOptions(speed: 0.01),
+        options: AnimatedMeshGradientOptions(
+          speed: 1.0, // More visible speed for testing
+          targetFps: 15, // Lower FPS for better performance
+        ),
       ),
     );
   }

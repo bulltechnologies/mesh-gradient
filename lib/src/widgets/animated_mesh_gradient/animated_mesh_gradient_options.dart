@@ -5,20 +5,23 @@
 class AnimatedMeshGradientOptions {
   /// Creates an instance of [AnimatedMeshGradientOptions] with the given settings.
   ///
-  /// The [frequency], [amplitude], [speed] and [grain] parameters can be used to control the visual
+  /// The [frequency], [amplitude], [speed], [grain], and [targetFps] parameters can be used to control the visual
   /// and animation characteristics of the mesh gradient. Defaults are provided for each parameter.
   ///
   /// - [frequency]: Determines how often the gradient oscillates. Default value is 5.
   /// - [amplitude]: Controls the height of the gradient's oscillations. Default value is 30.
   /// - [speed]: Affects the rate at which the animation progresses. Default value is 2.
   /// - [grain]: Adds an acrylic grain effect to the gradient. Default value is 0.
+  /// - [targetFps]: Target frame rate for animation. Lower values reduce CPU usage. Default is 60.
   AnimatedMeshGradientOptions({
     this.frequency = 5,
     this.amplitude = 30,
     this.speed = 2,
     this.grain = 0,
+    this.targetFps = 60,
   })  : assert(grain >= 0 && grain <= 1),
-        assert(speed >= 0.01 && speed <= 15);
+        assert(speed >= 0.01 && speed <= 15),
+        assert(targetFps >= 15 && targetFps <= 120);
 
   /// The frequency of the gradient's oscillations.
   ///
@@ -44,4 +47,10 @@ class AnimatedMeshGradientOptions {
   /// This parameter overlays an acrylic-like grain effect over the gradient animation.
   /// Allowed value range: [0, 1]
   final double grain;
+
+  /// Target frame rate for the animation.
+  ///
+  /// Lower values reduce CPU usage. Use 30 FPS for better performance on lower-end devices.
+  /// Allowed value range: [15, 120]
+  final int targetFps;
 }
