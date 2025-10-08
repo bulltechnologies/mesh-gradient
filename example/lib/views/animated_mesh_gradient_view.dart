@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:mesh_gradient/mesh_gradient.dart';
 
@@ -8,17 +9,27 @@ class AnimatedMeshGradientView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       constraints: const BoxConstraints.expand(),
-      child: AnimatedMeshGradient(
-        colors: const [
-          Colors.red,
-          Colors.blue,
-          Colors.green,
-          Colors.yellow,
+      child: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: CupertinoColors.black,
+            ),
+          ),
+          Positioned.fill(
+            child: AnimatedMeshGradient(
+              colors: const [
+                Colors.blue,
+                Colors.green,
+                Colors.yellow,
+              ],
+              options: AnimatedMeshGradientOptions(
+                speed: 1.0, // More visible speed for testing
+                targetFps: 15, // Lower FPS for better performance
+              ),
+            ),
+          ),
         ],
-        options: AnimatedMeshGradientOptions(
-          speed: 1.0, // More visible speed for testing
-          targetFps: 15, // Lower FPS for better performance
-        ),
       ),
     );
   }

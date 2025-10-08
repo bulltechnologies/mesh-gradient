@@ -10,10 +10,15 @@ uniform float uAmplitude;
 uniform float uSpeed;
 uniform float uGrain;
 
-uniform vec4 uColor1;
-uniform vec4 uColor2;
-uniform vec4 uColor3;
-uniform vec4 uColor4;
+uniform vec3 uColor1;
+uniform vec3 uColor2;
+uniform vec3 uColor3;
+uniform vec3 uColor4;
+
+uniform float uColor1Alpha;
+uniform float uColor2Alpha;
+uniform float uColor3Alpha;
+uniform float uColor4Alpha;
 
 out vec4 fragColor;
 
@@ -79,13 +84,19 @@ void main()
     
     
     // draw the image
-    vec4 layer1 = mix(uColor1, uColor2, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
+    vec3 layer1 = mix(uColor1, uColor2, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
+    float layer1Alpha = mix(uColor1Alpha, uColor2Alpha, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
     
-    vec4 layer2 = mix(uColor3, uColor4, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
+    vec3 layer2 = mix(uColor3, uColor4, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
+    float layer2Alpha = mix(uColor3Alpha, uColor4Alpha, S(-.3, .2, (tuv*Rot(radians(-5.))).x));
     
-    vec4 finalComp = mix(layer1, layer2, S(.5, -.3, tuv.y));
+    float blendFactor = S(.5, -.3, tuv.y);
+    vec3 finalComp = mix(layer1, layer2, blendFactor);
+    float finalAlpha = mix(layer1Alpha, layer2Alpha, blendFactor);
 
-    vec3 grainedRgb = finalComp.rgb + (finalComp.rgb * grainNoise(uv) * uGrain);
+    vec3 grainedRgb = finalComp + (finalComp * grainNoise(uv) * uGrain);
 
-    fragColor = vec4(grainedRgb, finalComp.a);
+    vec3 premultiplied = grainedRgb * finalAlpha;
+    
+    fragColor = vec4(premultiplied, finalAlpha);
 }

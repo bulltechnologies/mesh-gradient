@@ -39,17 +39,29 @@ class AnimatedMeshGradientPainter extends CustomPainter {
     shader.setFloat(5, options.speed);
     shader.setFloat(6, options.grain);
 
-    // Set colors
+    // Set colors (RGB components)
     int i = 7;
-    for (Color color in colors) {
-      shader.setFloat(i, color.red / 255);
-      i++;
-      shader.setFloat(i, color.green / 255);
-      i++;
-      shader.setFloat(i, color.blue / 255);
-      i++;
-      shader.setFloat(i, color.alpha / 255);
-      i++;
+    for (int index = 0; index < colors.length; index++) {
+      final Color color = colors[index];
+      shader.setFloat(i++, color.red / 255);
+      shader.setFloat(i++, color.green / 255);
+      shader.setFloat(i++, color.blue / 255);
+    }
+
+    // Fill unused color slots with zeros to avoid stale GPU state
+    for (int index = colors.length; index < 4; index++) {
+      shader.setFloat(i++, 0);
+      shader.setFloat(i++, 0);
+      shader.setFloat(i++, 0);
+    }
+
+    // Set per-color alpha values
+    for (int index = 0; index < colors.length; index++) {
+      final Color color = colors[index];
+      shader.setFloat(i++, color.alpha / 255);
+    }
+    for (int index = colors.length; index < 4; index++) {
+      shader.setFloat(i++, 0);
     }
 
     // Draws the rectangle filled with the animated mesh gradient using cached paint
@@ -147,15 +159,25 @@ class OptimizedAnimatedMeshGradientPainter extends CustomPainter {
     if (colorsChanged) {
       // Set colors normally - keep it simple and working
       int i = 7;
-      for (Color color in colors) {
-        shader.setFloat(i, color.red / 255);
-        i++;
-        shader.setFloat(i, color.green / 255);
-        i++;
-        shader.setFloat(i, color.blue / 255);
-        i++;
-        shader.setFloat(i, color.alpha / 255);
-        i++;
+      for (int index = 0; index < colors.length; index++) {
+        final Color color = colors[index];
+        shader.setFloat(i++, color.red / 255);
+        shader.setFloat(i++, color.green / 255);
+        shader.setFloat(i++, color.blue / 255);
+      }
+      for (int index = colors.length; index < 4; index++) {
+        shader.setFloat(i++, 0);
+        shader.setFloat(i++, 0);
+        shader.setFloat(i++, 0);
+      }
+
+      // Set alpha values
+      for (int index = 0; index < colors.length; index++) {
+        final Color color = colors[index];
+        shader.setFloat(i++, color.alpha / 255);
+      }
+      for (int index = colors.length; index < 4; index++) {
+        shader.setFloat(i++, 0);
       }
       _lastColors = List.from(colors);
     }
