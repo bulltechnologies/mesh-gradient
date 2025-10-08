@@ -48,6 +48,8 @@ class AnimatedMeshGradientPainter extends CustomPainter {
       i++;
       shader.setFloat(i, color.blue / 255);
       i++;
+      shader.setFloat(i, color.alpha / 255);
+      i++;
     }
 
     // Draws the rectangle filled with the animated mesh gradient using cached paint
@@ -151,6 +153,8 @@ class OptimizedAnimatedMeshGradientPainter extends CustomPainter {
         shader.setFloat(i, color.green / 255);
         i++;
         shader.setFloat(i, color.blue / 255);
+        i++;
+        shader.setFloat(i, color.alpha / 255);
         i++;
       }
       _lastColors = List.from(colors);
