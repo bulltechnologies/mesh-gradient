@@ -1,239 +1,283 @@
 import 'dart:async';
-
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:mesh_gradient/mesh_gradient.dart';
+import 'package:mesh_gradient/src/models/mesh_gradient_layout.dart';
+import 'package:mesh_gradient/src/models/mesh_gradient_preset.dart';
+import 'package:mesh_gradient/src/widgets/mesh_gradient/mesh_gradient_point.dart';
 
-/// Controls the animation of mesh gradient points.
-///
-/// This controller is responsible for managing the animation of points within a mesh gradient.
-/// It provides methods to animate individual points or a sequence of points with custom
-/// durations, curves, and other animation parameters.
+/// Controls and animates points and colors in a point-based [MeshGradient] widget.
 class MeshGradientController {
-  /// A [ValueNotifier] that notifies listeners of changes to the mesh gradient points.
-  late ValueNotifier<List<MeshGradientPoint>> points;
-
-  /// A [ValueNotifier] that indicates whether the mesh gradient is currently being animated.
-  final ValueNotifier<bool> isAnimating = ValueNotifier(false);
-
-  /// The [TickerProvider] for the animation controller.
-  final TickerProvider vsync;
-
   /// Constructs a [MeshGradientController].
-  ///
-  /// Requires a list of [MeshGradientPoint]s to initialize the points and a [TickerProvider]
-  /// to handle animations.
   MeshGradientController({
     required List<MeshGradientPoint> points,
     required this.vsync,
   }) : points = ValueNotifier(points);
 
+  /// A [ValueNotifier] that notifies listeners of changes to the mesh gradient points.
+  final ValueNotifier<List<MeshGradientPoint>> points;
+
+  /// A [ValueNotifier] that indicates whether the mesh gradient is currently animating.
+  final ValueNotifier<bool> isAnimating = ValueNotifier(false);
+
+  /// The [TickerProvider] used for driving point animations.
+  final TickerProvider vsync;
+
   /// Disposes the controller and its resources.
   void dispose() {
     points.dispose();
+    isAnimating.dispose();
   }
 
-  /// Animates a single point to a new state.
-  ///
-  /// The [pointIndex] specifies the index of the point to animate, and [newPoint] specifies
-  /// the target state of the point. Optional parameters [curve] and [duration] can be provided
-  /// to customize the animation.
+  /// Sets the points directly without animation.
+  void setPoints(List<MeshGradientPoint> newPoints) {
+    points.value = List.unmodifiable(newPoints);
+  }
+
+  /// Animates a single point at [pointIndex] to [newPoint].
   Future<void> animatePoint(
     int pointIndex,
     MeshGradientPoint newPoint, {
     Curve curve = Curves.ease,
     Duration duration = const Duration(milliseconds: 300),
   }) async {
-    try {
-      final completer = Completer();
+    final currentPoints = points.value;
+    if (pointIndex < 0 || pointIndex >= currentPoints.length) {
+      throw ArgumentError.value(pointIndex, 'pointIndex', 'Index out of bounds');
+    }
 
-      final List<MeshGradientPoint> currentPoints = points.value;
+    final completer = Completer<void>();
+    final startPoint = currentPoints[pointIndex];
+    final positionTween = Tween<Offset>(
+      begin: startPoint.position,
+      end: newPoint.position,
+    );
+    final colorTween = ColorTween(
+      begin: startPoint.color,
+      end: newPoint.color,
+    );
 
-      if (pointIndex < 0 || pointIndex >= currentPoints.length) {
-        throw ArgumentError('Index out of bounds');
+    isAnimating.value = true;
+    final animationController = AnimationController(
+      duration: duration,
+      vsync: vsync,
+    );
+
+    final curvedAnimation = CurvedAnimation(parent: animationController, curve: curve);
+
+    void listener() {
+      final animatedPosition = positionTween.evaluate(curvedAnimation);
+      final animatedColor = colorTween.evaluate(curvedAnimation);
+
+      final animatedPoint = MeshGradientPoint(
+        position: animatedPosition,
+        color: animatedColor ?? Colors.transparent,
+      );
+
+      final updatedPoints = List<MeshGradientPoint>.from(points.value);
+      updatedPoints[pointIndex] = animatedPoint;
+      points.value = updatedPoints;
+    }
+
+    animationController.addListener(listener);
+
+    void statusListener(AnimationStatus status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        animationController.removeListener(listener);
+        animationController.removeStatusListener(statusListener);
+        animationController.dispose();
+        isAnimating.value = false;
+        completer.complete();
+      }
+    }
+
+    animationController.addStatusListener(statusListener);
+    animationController.forward();
+
+    return completer.future;
+  }
+
+  /// Animates a sequence of point transitions defined by [sequences].
+  Future<void> animateSequence({
+    required Duration duration,
+    required List<AnimationSequence> sequences,
+  }) async {
+    final completer = Completer<void>();
+    final animationController = AnimationController(
+      duration: duration,
+      vsync: vsync,
+    );
+
+    isAnimating.value = true;
+    final initialPoints = points.value;
+
+    final indexSet = <int>{};
+    for (var sequence in sequences) {
+      if (!indexSet.add(sequence.pointIndex)) {
+        throw ArgumentError(
+            'Duplicate sequence index detected: ${sequence.pointIndex}. Each sequence must have a unique point index.');
+      }
+      final pointIndex = sequence.pointIndex;
+      if (pointIndex < 0 || pointIndex >= initialPoints.length) {
+        throw ArgumentError.value(pointIndex, 'pointIndex', 'Index out of bounds');
       }
 
-      final MeshGradientPoint startPoint = currentPoints[pointIndex];
-      final Tween<Offset> positionTween = Tween(
+      final startPoint = initialPoints[pointIndex];
+      final targetPoint = sequence.newPoint;
+
+      final positionTween = Tween<Offset>(
         begin: startPoint.position,
-        end: newPoint.position,
+        end: targetPoint.position,
       );
-
-      final ColorTween colorTween = ColorTween(
+      final colorTween = ColorTween(
         begin: startPoint.color,
-        end: newPoint.color,
+        end: targetPoint.color,
       );
 
-      isAnimating.value = true;
-
-      AnimationController animationController = AnimationController(
-        duration: duration,
-        vsync: vsync,
+      final sequenceAnimation = CurvedAnimation(
+        parent: animationController,
+        curve: sequence.interval,
       );
 
-      void listener() {
-        final Offset animatedPosition = positionTween.evaluate(
-          CurvedAnimation(parent: animationController, curve: curve),
-        );
-        final Color? animatedColor = colorTween.evaluate(
-          CurvedAnimation(parent: animationController, curve: curve),
-        );
-
-        MeshGradientPoint animatedPoint = MeshGradientPoint(
+      void sequenceListener() {
+        final animatedPosition = positionTween.evaluate(sequenceAnimation);
+        final animatedColor = colorTween.evaluate(sequenceAnimation);
+        final animatedPoint = MeshGradientPoint(
           position: animatedPosition,
           color: animatedColor ?? Colors.transparent,
         );
 
-        List<MeshGradientPoint> updatedPoints = List.from(currentPoints);
+        final updatedPoints = List<MeshGradientPoint>.from(points.value);
         updatedPoints[pointIndex] = animatedPoint;
-
         points.value = updatedPoints;
       }
 
-      animationController.addListener(listener);
+      sequenceAnimation.addListener(sequenceListener);
 
-      animationController.forward();
-
-      animationController.addStatusListener((status) {
-        if (status == AnimationStatus.completed ||
-            status == AnimationStatus.dismissed) {
-          animationController.removeListener(listener);
-          animationController.dispose();
-          completer.complete();
+      void sequenceStatusListener(AnimationStatus status) {
+        if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+          sequenceAnimation.removeListener(sequenceListener);
+          sequenceAnimation.removeStatusListener(sequenceStatusListener);
         }
-      });
+      }
 
-      await completer.future;
-    } catch (e) {
-      rethrow;
-    } finally {
-      isAnimating.value = false;
+      sequenceAnimation.addStatusListener(sequenceStatusListener);
     }
+
+    void statusListener(AnimationStatus status) {
+      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+        animationController.removeStatusListener(statusListener);
+        animationController.dispose();
+        isAnimating.value = false;
+        completer.complete();
+      }
+    }
+
+    animationController.addStatusListener(statusListener);
+    animationController.forward();
+
+    return completer.future;
   }
 
-  /// Animates a sequence of points with specified durations and curves.
-  ///
-  /// The method takes a [duration] for the entire sequence and a list of [sequences]
-  /// specifying the animation details for each point in the sequence.
-  ///
-  Future<void> animateSequence({
-    /// The total duration of the animation sequence.
-    required Duration duration,
-
-    /// A list of [AnimationSequence] objects, each defining an animation for a specific point.
-    required List<AnimationSequence> sequences,
+  /// Smoothly animates all points to new colors.
+  Future<void> animateToColors(
+    List<Color> newColors, {
+    Duration duration = const Duration(milliseconds: 600),
+    Curve curve = Curves.easeInOut,
   }) async {
-    try {
-      final completer = Completer();
+    final currentPoints = points.value;
+    final sequences = <AnimationSequence>[];
 
-      AnimationController animationController = AnimationController(
-        duration: duration,
-        vsync: vsync,
+    for (int i = 0; i < currentPoints.length; i++) {
+      final targetColor = i < newColors.length ? newColors[i] : currentPoints[i].color;
+      sequences.add(
+        AnimationSequence(
+          pointIndex: i,
+          newPoint: currentPoints[i].copyWith(color: targetColor),
+          interval: const Interval(0.0, 1.0, curve: Curves.easeInOut),
+        ),
       );
-
-      isAnimating.value = true;
-
-      final indexSet = <int>{};
-      for (var sequence in sequences) {
-        if (!indexSet.add(sequence.pointIndex)) {
-          throw ArgumentError(
-              'Duplicate sequence index detected: ${sequence.pointIndex}. Each sequence must have a unique point index.');
-        }
-        final int pointIndex = sequence.pointIndex;
-        final MeshGradientPoint newPoint = sequence.newPoint;
-
-        if (pointIndex < 0 || pointIndex >= points.value.length) {
-          throw ArgumentError('Index out of bounds');
-        }
-
-        final MeshGradientPoint startPoint = points.value[pointIndex];
-        final Tween<Offset> positionTween = Tween(
-          begin: startPoint.position,
-          end: newPoint.position,
-        );
-
-        final ColorTween colorTween = ColorTween(
-          begin: startPoint.color,
-          end: newPoint.color,
-        );
-
-        final Animation<double> sequenceAnimation = CurvedAnimation(
-          parent: animationController,
-          curve: sequence.interval,
-        );
-
-        void sequenceListener() {
-          final Offset animatedPosition =
-              positionTween.evaluate(sequenceAnimation);
-          final Color? animatedColor = colorTween.evaluate(sequenceAnimation);
-          MeshGradientPoint animatedPoint = MeshGradientPoint(
-            position: animatedPosition,
-            color: animatedColor ?? Colors.transparent,
-          );
-
-          List<MeshGradientPoint> updatedPoints = List.from(points.value);
-          updatedPoints[pointIndex] = animatedPoint;
-
-          points.value = updatedPoints;
-        }
-
-        sequenceAnimation.addListener(sequenceListener);
-
-        void sequenceStatusListener(AnimationStatus status) {
-          if (status == AnimationStatus.completed ||
-              status == AnimationStatus.dismissed) {
-            sequenceAnimation.removeListener(sequenceListener);
-            sequenceAnimation.removeStatusListener(sequenceStatusListener);
-          }
-        }
-
-        sequenceAnimation.addStatusListener(sequenceStatusListener);
-      }
-
-      animationController.forward();
-
-      void animationStatusListener(AnimationStatus status) {
-        if (status == AnimationStatus.completed ||
-            status == AnimationStatus.dismissed) {
-          animationController.removeStatusListener(animationStatusListener);
-          animationController.dispose();
-          completer.complete();
-        }
-      }
-
-      animationController.addStatusListener(animationStatusListener);
-
-      await completer.future;
-    } catch (e) {
-      rethrow;
-    } finally {
-      isAnimating.value = false;
     }
+
+    return animateSequence(duration: duration, sequences: sequences);
+  }
+
+  /// Smoothly animates points to new randomized positions.
+  Future<void> randomizePositions({
+    Duration duration = const Duration(milliseconds: 800),
+    Curve curve = Curves.easeInOutCubic,
+    Random? random,
+  }) async {
+    final rng = random ?? Random();
+    final currentPoints = points.value;
+    final sequences = <AnimationSequence>[];
+
+    for (int i = 0; i < currentPoints.length; i++) {
+      sequences.add(
+        AnimationSequence(
+          pointIndex: i,
+          newPoint: currentPoints[i].copyWith(
+            position: Offset(
+              rng.nextDouble() * 1.4 - 0.2,
+              rng.nextDouble() * 1.4 - 0.2,
+            ),
+          ),
+          interval: Interval(
+            i * 0.1,
+            min(1.0, 0.6 + i * 0.1),
+            curve: curve,
+          ),
+        ),
+      );
+    }
+
+    return animateSequence(duration: duration, sequences: sequences);
+  }
+
+  /// Smoothly animates the mesh gradient to a preset's colors and layout.
+  Future<void> animateToPreset(
+    MeshGradientPreset preset, {
+    Duration duration = const Duration(milliseconds: 800),
+    Curve curve = Curves.easeInOutCubic,
+    MeshGradientLayout layout = MeshGradientLayout.organic,
+  }) async {
+    final targetPoints = preset.toPoints(layout: layout);
+    final currentPoints = points.value;
+    final count = min(currentPoints.length, targetPoints.length);
+    final sequences = <AnimationSequence>[];
+
+    for (int i = 0; i < count; i++) {
+      sequences.add(
+        AnimationSequence(
+          pointIndex: i,
+          newPoint: targetPoints[i],
+          interval: Interval(
+            (i / count) * 0.3,
+            min(1.0, 0.7 + (i / count) * 0.3),
+            curve: curve,
+          ),
+        ),
+      );
+    }
+
+    return animateSequence(duration: duration, sequences: sequences);
   }
 }
 
-/// Represents a sequence of animations for a mesh gradient point.
-///
-/// Encapsulates the details of an animation sequence, including the index of the point
-/// to be animated, the new state of the point after the animation, and the interval
-/// during which the animation occurs.
+/// Defines an animation step for a single mesh point within an [animateSequence].
 class AnimationSequence {
-  /// The index of the point in the mesh gradient to be animated.
-  final int pointIndex;
-
-  /// The new state of the point after the animation completes.
-  final MeshGradientPoint newPoint;
-
-  /// The interval during which the animation occurs.
-  final Interval interval;
-
   /// Constructs an [AnimationSequence].
-  ///
-  /// Requires [pointIndex] to specify the index of the point to be animated,
-  /// [newPoint] to specify the new state of the point, and [interval] to specify
-  /// the timing of the animation.
   AnimationSequence({
     required this.pointIndex,
     required this.newPoint,
     required this.interval,
   });
+
+  /// The index of the point to animate.
+  final int pointIndex;
+
+  /// The target state of the point.
+  final MeshGradientPoint newPoint;
+
+  /// The timeline interval and curve during which this animation runs.
+  final Interval interval;
 }

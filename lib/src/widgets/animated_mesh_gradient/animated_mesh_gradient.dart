@@ -1,201 +1,205 @@
-import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_shaders/flutter_shaders.dart';
+import 'package:mesh_gradient/src/cache/mesh_gradient_shader_cache.dart';
+import 'package:mesh_gradient/src/models/mesh_gradient_preset.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_controller.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_options.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_painter.dart';
 
-/// Singleton cache for compiled shaders to avoid recompilation
-class _ShaderCache {
-  static final _ShaderCache _instance = _ShaderCache._internal();
-  factory _ShaderCache() => _instance;
-  _ShaderCache._internal();
-
-  FragmentShader? _cachedShader;
-  bool _isCompiling = false;
-  final List<Completer<FragmentShader>> _waitingCompleters = [];
-
-  Future<FragmentShader> getShader(String assetPath) async {
-    if (_cachedShader != null) {
-      return _cachedShader!;
-    }
-
-    if (_isCompiling) {
-      final completer = Completer<FragmentShader>();
-      _waitingCompleters.add(completer);
-      return completer.future;
-    }
-
-    _isCompiling = true;
-    try {
-      final program = await FragmentProgram.fromAsset(assetPath);
-      _cachedShader = program.fragmentShader();
-
-      // Complete all waiting requests
-      for (final completer in _waitingCompleters) {
-        completer.complete(_cachedShader!);
-      }
-      _waitingCompleters.clear();
-
-      return _cachedShader!;
-    } finally {
-      _isCompiling = false;
-    }
-  }
-}
-
-/// A widget that paints an animated mesh gradient.
+/// A high-performance widget that renders an animated, fluid-like mesh gradient.
 ///
-/// This widget creates a visually appealing animated gradient effect by meshing together
-/// four colors. It allows for customization through various parameters such as colors,
-/// animation options, and a manual controller for animation control.
+/// This widget blends colors smoothly in an organic, waving pattern using a hardware-accelerated
+/// fragment shader. It uses Flutter's engine [Ticker] and [RepaintBoundary] to achieve 60/120 FPS
+/// rendering with zero widget rebuilds during animation frames.
 class AnimatedMeshGradient extends StatefulWidget {
-  /// Creates a meshed gradient with provided colors and animates between them.
+  /// Creates an [AnimatedMeshGradient] with the given [colors] and [options].
   ///
-  /// The [colors] parameter must contain exactly four colors which will be used to
-  /// create the animated gradient. The [options] parameter allows for customization
-  /// of the animation effect. A [seed] can be provided to generate a static gradient
-  /// based on the colors, effectively stopping the animation. The [controller] can be
-  /// used for manual control over the animation. A [child] widget can be placed on top
-  /// of the gradient.
+  /// Accepts between 2 and 6 colors (4 colors recommended for standard quad layout).
+  /// If [seed] is provided, renders a static snapshot at that seed offset without running a ticker.
   const AnimatedMeshGradient({
     super.key,
     required this.colors,
-    required this.options,
+    this.options = const AnimatedMeshGradientOptions(),
     this.child,
     this.controller,
     this.seed,
-  });
+  }) : assert(colors.length >= 2, 'AnimatedMeshGradient requires at least 2 colors.');
 
-  /// Define 4 colors which will be used to create an animated gradient.
+  /// Creates an [AnimatedMeshGradient] using a curated [MeshGradientPreset].
+  factory AnimatedMeshGradient.preset({
+    Key? key,
+    required MeshGradientPreset preset,
+    AnimatedMeshGradientOptions options = const AnimatedMeshGradientOptions(),
+    Widget? child,
+    AnimatedMeshGradientController? controller,
+    double? seed,
+  }) {
+    return AnimatedMeshGradient(
+      key: key,
+      colors: preset.colors,
+      options: options,
+      controller: controller,
+      seed: seed,
+      child: child,
+    );
+  }
+
+  /// The list of colors blended across the mesh gradient (2 to 6 colors).
   final List<Color> colors;
 
-  /// Here you can define options to play with the animation / effect.
+  /// Customization options for wave frequency, amplitude, speed, grain, and target FPS.
   final AnimatedMeshGradientOptions options;
 
-  /// Sets a seed for the mesh gradient which gives back a static blended gradient based on the given colors.
-  /// This setting stops the animation. Try out different values until you like what you see.
+  /// An optional static seed offset. When set, renders a static gradient and disables the animation loop.
   final double? seed;
 
-  /// Can be used to start / stop the animation manually. Will be ignored if [seed] is set.
+  /// Optional controller to start, stop, seek, and adjust playback speed dynamically.
   final AnimatedMeshGradientController? controller;
 
-  /// The child widget to display on top of the gradient.
+  /// An optional child widget placed on top of the gradient.
   final Widget? child;
+
+  /// Helper method that normalizes any list of 2..6 colors into a 4-color quad for the shader.
+  static List<Color> normalizeColors(List<Color> colors) {
+    if (colors.length < 2) {
+      throw ArgumentError('At least 2 colors are required for a mesh gradient.');
+    }
+    if (colors.length == 2) {
+      return [colors[0], colors[1], colors[1], colors[0]];
+    }
+    if (colors.length == 3) {
+      final intermediate = Color.lerp(colors[0], colors[2], 0.5) ?? colors[1];
+      return [colors[0], colors[1], colors[2], intermediate];
+    }
+    if (colors.length == 4) {
+      return colors;
+    }
+    return [colors[0], colors[1], colors[2], colors[3]];
+  }
 
   @override
   State<AnimatedMeshGradient> createState() => _AnimatedMeshGradientState();
 }
 
-class _AnimatedMeshGradientState extends State<AnimatedMeshGradient> with SingleTickerProviderStateMixin {
-  /// Path to the shader asset used for the gradient animation.
-  static const String _shaderAssetPath = 'packages/mesh_gradient/shaders/animated_mesh_gradient.frag';
+class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
+    with SingleTickerProviderStateMixin {
+  static const String _shaderAssetPath =
+      'packages/mesh_gradient/shaders/animated_mesh_gradient.frag';
 
-  late AnimationController _animationController;
-  late Animation<double> _animation;
   FragmentShader? _shader;
+  late final ValueNotifier<double> _timeNotifier;
+  Ticker? _ticker;
 
-  // FPS throttling variables
-  Timer? _animationTimer;
+  Duration _lastElapsed = Duration.zero;
   double _currentTime = 0.0;
-  late Duration _frameDuration;
-  late DateTime _lastFrameTime;
+  Duration? _targetFrameDuration;
 
   @override
   void initState() {
     super.initState();
 
-    // Ensures exactly four colors are provided.
-    if (widget.colors.length != 4) {
-      throw Exception('Condition colors.length == 4 is not true. Assign exactly 4 colors.');
+    _currentTime = widget.seed ?? widget.controller?.time.value ?? 0.0;
+    _timeNotifier = ValueNotifier<double>(_currentTime);
+
+    _updateTargetFrameDuration();
+    _loadShader();
+
+    if (widget.seed == null) {
+      _ticker = createTicker(_onTick);
+      _setupControllerListeners();
+
+      final shouldStart = widget.controller?.isAnimating.value ?? true;
+      if (shouldStart) {
+        _ticker?.start();
+      }
+    }
+  }
+
+  void _updateTargetFrameDuration() {
+    final fps = widget.options.targetFps;
+    if (fps != null && fps > 0) {
+      _targetFrameDuration = Duration(microseconds: (1000000 / fps).round());
+    } else {
+      _targetFrameDuration = null;
+    }
+  }
+
+  void _loadShader() {
+    final cachedShader =
+        MeshGradientShaderCache().createShaderSync(_shaderAssetPath);
+    if (cachedShader != null) {
+      _shader = cachedShader;
+      return;
     }
 
-    // Calculate frame duration based on targetFps
-    _frameDuration = Duration(microseconds: (1000000 / widget.options.targetFps).round());
-    _lastFrameTime = DateTime.now();
-
-    // Initialize animation controller for compatibility (kept for potential future use)
-    _animationController = AnimationController(
-      duration: const Duration(seconds: 100),
-      vsync: this,
-    );
-
-    _animation = Tween<double>(
-      begin: 0,
-      end: 100,
-    ).animate(_animationController);
-
-    // Pre-compile shader using cache
-    _ShaderCache().getShader(_shaderAssetPath).then((shader) {
+    MeshGradientShaderCache().createShader(_shaderAssetPath).then((shader) {
       if (mounted) {
         setState(() {
           _shader = shader;
         });
       }
     });
+  }
 
-    // Initialize animation based on the provided seed
-    if (widget.seed != null) {
+  void _setupControllerListeners() {
+    if (widget.controller == null) return;
+
+    widget.controller!.isAnimating.addListener(_onControllerAnimatingChanged);
+    widget.controller!.time.addListener(_onControllerTimeChanged);
+  }
+
+  void _removeControllerListeners(AnimatedMeshGradientController controller) {
+    controller.isAnimating.removeListener(_onControllerAnimatingChanged);
+    controller.time.removeListener(_onControllerTimeChanged);
+  }
+
+  void _onControllerAnimatingChanged() {
+    if (widget.controller == null || _ticker == null) return;
+
+    if (widget.controller!.isAnimating.value) {
+      if (!_ticker!.isActive) {
+        _lastElapsed = Duration.zero;
+        _ticker!.start();
+      }
+    } else {
+      if (_ticker!.isActive) {
+        _ticker!.stop();
+      }
+    }
+  }
+
+  void _onControllerTimeChanged() {
+    if (widget.controller == null) return;
+    _currentTime = widget.controller!.time.value;
+    _timeNotifier.value = _currentTime;
+  }
+
+  void _onTick(Duration elapsed) {
+    if (_lastElapsed == Duration.zero) {
+      _lastElapsed = elapsed;
       return;
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      // Start the animation if no controller is provided OR controller is animating
-      if (widget.controller == null || widget.controller!.isAnimating.value) {
-        _startThrottledAnimation();
-      }
+    final delta = elapsed - _lastElapsed;
 
-      // Make sure there is no listener added when controller is null
-      if (widget.controller == null) {
-        return;
-      }
+    // Throttle if target frame duration is set
+    if (_targetFrameDuration != null && delta < _targetFrameDuration!) {
+      return;
+    }
 
-      // Register a listener callback for controller.isAnimating changes
-      widget.controller!.isAnimating.addListener(() {
-        if (widget.controller!.isAnimating.value && _animationTimer == null) {
-          _startThrottledAnimation();
-          return;
-        }
+    _lastElapsed = elapsed;
+    final deltaSeconds = delta.inMicroseconds / 1000000.0;
+    final controllerSpeedMultiplier = widget.controller?.speed.value ?? 1.0;
+    final effectiveSpeed = widget.options.speed * controllerSpeedMultiplier;
 
-        if (!widget.controller!.isAnimating.value && _animationTimer != null) {
-          _stopThrottledAnimation();
-        }
-      });
-    });
-  }
+    _currentTime += deltaSeconds * effectiveSpeed;
+    _timeNotifier.value = _currentTime;
 
-  void _startThrottledAnimation() {
-    _animationTimer?.cancel();
-    _lastFrameTime = DateTime.now();
-    _animationTimer = Timer.periodic(_frameDuration, (timer) {
-      if (mounted) {
-        final now = DateTime.now();
-        final deltaTime = now.difference(_lastFrameTime).inMilliseconds / 1000.0;
-        _lastFrameTime = now;
-
-        setState(() {
-          // Match the original AnimationController behavior: increment time continuously
-          _currentTime += deltaTime * widget.options.speed;
-        });
-      }
-    });
-  }
-
-  void _stopThrottledAnimation() {
-    _animationTimer?.cancel();
-    _animationTimer = null;
-  }
-
-  void _updateFrameRate() {
-    final newFrameDuration = Duration(microseconds: (1000000 / widget.options.targetFps).round());
-    if (newFrameDuration != _frameDuration) {
-      _frameDuration = newFrameDuration;
-      if (_animationTimer != null) {
-        _stopThrottledAnimation();
-        _startThrottledAnimation();
-      }
+    // Mirror current time to controller without triggering circular callbacks
+    if (widget.controller != null &&
+        (widget.controller!.time.value - _currentTime).abs() > 0.001) {
+      widget.controller!.time.value = _currentTime;
     }
   }
 
@@ -203,50 +207,62 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient> with Single
   void didUpdateWidget(AnimatedMeshGradient oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // Update frame rate if targetFps changed
     if (oldWidget.options.targetFps != widget.options.targetFps) {
-      _updateFrameRate();
+      _updateTargetFrameDuration();
+    }
+
+    if (oldWidget.controller != widget.controller) {
+      if (oldWidget.controller != null) {
+        _removeControllerListeners(oldWidget.controller!);
+      }
+      if (widget.controller != null) {
+        _setupControllerListeners();
+      }
+    }
+
+    if (oldWidget.seed != widget.seed) {
+      if (widget.seed != null) {
+        _ticker?.stop();
+        _currentTime = widget.seed!;
+        _timeNotifier.value = _currentTime;
+      } else {
+        if (widget.controller?.isAnimating.value ?? true) {
+          _lastElapsed = Duration.zero;
+          _ticker?.start();
+        }
+      }
     }
   }
 
   @override
   void dispose() {
-    _animationTimer?.cancel();
-    _animationController.dispose();
+    _ticker?.dispose();
+    if (widget.controller != null) {
+      _removeControllerListeners(widget.controller!);
+    }
+    _timeNotifier.dispose();
+    _shader?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Wait for shader to compile
     if (_shader == null) {
       return widget.child ?? const SizedBox.shrink();
     }
 
-    // For static gradients with seed, don't use animation
-    if (widget.seed != null) {
-      return CustomPaint(
-        painter: OptimizedAnimatedMeshGradientPainter(
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: AnimatedMeshGradientPainter(
           shader: _shader!,
-          time: widget.seed!,
+          timeNotifier: widget.seed != null ? null : _timeNotifier,
           colors: widget.colors,
           options: widget.options,
+          seed: widget.seed,
         ),
-        willChange: false,
+        willChange: widget.seed == null,
         child: widget.child,
-      );
-    }
-
-    // Use the throttled animation time
-    return CustomPaint(
-      painter: OptimizedAnimatedMeshGradientPainter(
-        shader: _shader!,
-        time: _currentTime,
-        colors: widget.colors,
-        options: widget.options,
       ),
-      willChange: true,
-      child: widget.child,
     );
   }
 }

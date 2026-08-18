@@ -1,48 +1,85 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter_shaders/flutter_shaders.dart';
+import 'package:mesh_gradient/src/cache/mesh_gradient_shader_cache.dart';
+import 'package:mesh_gradient/src/models/mesh_gradient_layout.dart';
+import 'package:mesh_gradient/src/models/mesh_gradient_preset.dart';
 import 'package:mesh_gradient/src/widgets/mesh_gradient/mesh_gradient_controller.dart';
 import 'package:mesh_gradient/src/widgets/mesh_gradient/mesh_gradient_options.dart';
 import 'package:mesh_gradient/src/widgets/mesh_gradient/mesh_gradient_painter.dart';
 import 'package:mesh_gradient/src/widgets/mesh_gradient/mesh_gradient_point.dart';
 
-/// A widget that paints a mesh gradient using a custom shader.
+/// A widget that paints a customizable point-based mesh gradient using a custom shader.
 ///
-/// This widget uses a [MeshGradientPainter] to paint the gradient based on the provided
-/// [points] or the current state of the [controller]. It requires [options] to configure
-/// the appearance of the gradient. Optionally, a [child] widget can be provided to be
-/// displayed on top of the gradient.
+/// Can be configured statically with [points] or animated dynamically with a [controller].
+/// Alternatively, [MeshGradient.fromColors] and [MeshGradient.preset] generate point
+/// meshes automatically from colors or curated presets.
 class MeshGradient extends StatefulWidget {
-  /// Creates a [MeshGradient] widget.
-  ///
-  /// Either [points] or [controller] must be provided, but not both. This is enforced
-  /// by an assertion. [options] must also be provided to configure the gradient.
+  /// Creates a [MeshGradient] configured via [points] or an animated [controller].
   MeshGradient({
     super.key,
     this.points,
     this.controller,
-    required this.options,
+    this.options = const MeshGradientOptions(),
     this.child,
   }) {
     assert(
-        (points != null && controller == null) ||
-            (controller != null && points == null),
-        "You must provide either points or a controller, but not both.");
+      (points != null && controller == null) ||
+          (controller != null && points == null),
+      'You must provide either points or a controller, but not both.',
+    );
   }
 
-  /// The list of points defining the mesh gradient.
-  ///
-  /// If null, the gradient is controlled by the [controller].
+  /// Automatically generates a [MeshGradient] from a list of [colors] using a [layout] strategy.
+  factory MeshGradient.fromColors({
+    Key? key,
+    required List<Color> colors,
+    MeshGradientLayout layout = MeshGradientLayout.organic,
+    MeshGradientOptions options = const MeshGradientOptions(),
+    Widget? child,
+    int? seed,
+  }) {
+    final generatedPoints = MeshGradientPoint.generate(
+      colors: colors,
+      layout: layout,
+      seed: seed,
+    );
+    return MeshGradient(
+      key: key,
+      points: generatedPoints,
+      options: options,
+      child: child,
+    );
+  }
+
+  /// Automatically generates a [MeshGradient] from a curated [MeshGradientPreset].
+  factory MeshGradient.preset({
+    Key? key,
+    required MeshGradientPreset preset,
+    MeshGradientLayout layout = MeshGradientLayout.organic,
+    MeshGradientOptions options = const MeshGradientOptions(),
+    Widget? child,
+    int? seed,
+  }) {
+    return MeshGradient.fromColors(
+      key: key,
+      colors: preset.colors,
+      layout: layout,
+      options: options,
+      seed: seed,
+      child: child,
+    );
+  }
+
+  /// The list of static points defining the mesh gradient (2 to 6 points).
   final List<MeshGradientPoint>? points;
 
-  /// The child widget to display on top of the gradient.
+  /// The child widget displayed on top of the gradient.
   final Widget? child;
 
-  /// The options to configure the appearance of the mesh gradient.
+  /// Options configuring blend falloff and noise intensity.
   final MeshGradientOptions options;
 
-  /// The controller to dynamically update the mesh gradient.
-  ///
-  /// If null, the gradient is defined by the static [points].
+  /// The controller used to dynamically animate the mesh gradient points.
   final MeshGradientController? controller;
 
   @override
@@ -50,61 +87,75 @@ class MeshGradient extends StatefulWidget {
 }
 
 class _MeshGradientState extends State<MeshGradient> {
-  /// The asset path to the shader used for rendering the mesh gradient.
   static const String _shaderAssetPath =
       'packages/mesh_gradient/shaders/point_mesh_gradient.frag';
+
+  FragmentShader? _shader;
 
   @override
   void initState() {
     super.initState();
+    _loadShader();
+  }
+
+  void _loadShader() {
+    final cached = MeshGradientShaderCache().createShaderSync(_shaderAssetPath);
+    if (cached != null) {
+      _shader = cached;
+      return;
+    }
+
+    MeshGradientShaderCache().createShader(_shaderAssetPath).then((shader) {
+      if (mounted) {
+        setState(() {
+          _shader = shader;
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
-    // Dispose of the controller if it exists to clean up resources.
-    if (widget.controller != null) {
-      widget.controller!.dispose();
-    }
+    _shader?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Use ShaderBuilder to create a widget that will paint the gradient.
-    return ShaderBuilder(
-      assetKey: _shaderAssetPath,
-      (context, shader, child) {
-        // If a controller is provided, use a ValueListenableBuilder to rebuild
-        // the gradient whenever the controller's points change.
-        if (widget.controller != null) {
-          return ValueListenableBuilder(
-            valueListenable: widget.controller!.points,
-            child: child,
-            builder: (context, value, child) {
-              return CustomPaint(
-                willChange: true,
-                painter: MeshGradientPainter(
-                  shader: shader,
-                  points: value,
-                  options: widget.options,
-                ),
-                child: child,
-              );
-            },
-          );
-        }
+    if (_shader == null) {
+      return widget.child ?? const SizedBox.shrink();
+    }
 
-        // If no controller is provided, paint the gradient using the static points.
-        return CustomPaint(
-          painter: MeshGradientPainter(
-            shader: shader,
-            points: widget.points!,
-            options: widget.options,
-          ),
-          child: child,
-        );
-      },
-      child: widget.child,
+    if (widget.controller != null) {
+      return RepaintBoundary(
+        child: ValueListenableBuilder<List<MeshGradientPoint>>(
+          valueListenable: widget.controller!.points,
+          child: widget.child,
+          builder: (context, points, child) {
+            return CustomPaint(
+              willChange: true,
+              painter: MeshGradientPainter(
+                shader: _shader!,
+                points: points,
+                options: widget.options,
+              ),
+              child: child,
+            );
+          },
+        ),
+      );
+    }
+
+    return RepaintBoundary(
+      child: CustomPaint(
+        willChange: false,
+        painter: MeshGradientPainter(
+          shader: _shader!,
+          points: widget.points!,
+          options: widget.options,
+        ),
+        child: widget.child,
+      ),
     );
   }
 }
