@@ -105,14 +105,14 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     _updateTargetFrameDuration();
     _loadShader();
 
-    if (widget.seed == null) {
-      _ticker = createTicker(_onTick);
-      _setupControllerListeners();
+    // The ticker and listeners exist even when seeded so that clearing the
+    // seed later can start the animation.
+    _ticker = createTicker(_onTick);
+    _setupControllerListeners();
 
-      final shouldStart = widget.controller?.isAnimating.value ?? true;
-      if (shouldStart) {
-        _ticker?.start();
-      }
+    final shouldStart = widget.controller?.isAnimating.value ?? true;
+    if (widget.seed == null && shouldStart) {
+      _ticker?.start();
     }
   }
 
@@ -155,7 +155,9 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
   }
 
   void _onControllerAnimatingChanged() {
-    if (widget.controller == null || _ticker == null) return;
+    if (widget.controller == null || _ticker == null || widget.seed != null) {
+      return;
+    }
 
     if (widget.controller!.isAnimating.value) {
       if (!_ticker!.isActive) {

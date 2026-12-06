@@ -101,13 +101,6 @@ class MeshGradientController {
     required Duration duration,
     required List<AnimationSequence> sequences,
   }) async {
-    final completer = Completer<void>();
-    final animationController = AnimationController(
-      duration: duration,
-      vsync: vsync,
-    );
-
-    isAnimating.value = true;
     final initialPoints = points.value;
 
     final indexSet = <int>{};
@@ -120,7 +113,18 @@ class MeshGradientController {
       if (pointIndex < 0 || pointIndex >= initialPoints.length) {
         throw ArgumentError.value(pointIndex, 'pointIndex', 'Index out of bounds');
       }
+    }
 
+    final completer = Completer<void>();
+    final animationController = AnimationController(
+      duration: duration,
+      vsync: vsync,
+    );
+
+    isAnimating.value = true;
+
+    for (var sequence in sequences) {
+      final pointIndex = sequence.pointIndex;
       final startPoint = initialPoints[pointIndex];
       final targetPoint = sequence.newPoint;
 

@@ -89,7 +89,9 @@ class MeshGradientPoint {
 
     final rng = Random(seed);
     final count = colors.length.clamp(2, 6);
-    final effectiveColors = colors.take(count).toList();
+    // A single color is duplicated so every layout gets its minimum of 2 points.
+    final effectiveColors =
+        colors.length == 1 ? [colors[0], colors[0]] : colors.take(count).toList();
 
     switch (layout) {
       case MeshGradientLayout.corners:
