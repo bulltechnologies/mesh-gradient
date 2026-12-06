@@ -1,3 +1,5 @@
+import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_distortion.dart';
+
 /// Configuration options for customizing the appearance and animation
 /// behavior of an [AnimatedMeshGradient] widget.
 class AnimatedMeshGradientOptions {
@@ -9,12 +11,14 @@ class AnimatedMeshGradientOptions {
   /// - [grain]: Acrylic grain noise texture overlay intensity (0.0 to 1.0). Default is `0.0`.
   /// - [targetFps]: Optional target frame rate (15 to 120 FPS). If set to `null` or `0`,
   ///   renders at the device's native refresh rate (e.g. 120 Hz ProMotion). Default is `60`.
+  /// - [distortion]: Optional travelling wave that bends the gradient. Default is `null` (off).
   const AnimatedMeshGradientOptions({
     this.frequency = 5.0,
     this.amplitude = 30.0,
     this.speed = 2.0,
     this.grain = 0.0,
     this.targetFps = 60,
+    this.distortion,
   })  : assert(grain >= 0.0 && grain <= 1.0, 'Grain must be between 0.0 and 1.0'),
         assert(speed >= 0.0, 'Speed cannot be negative'),
         assert(frequency > 0.0, 'Frequency must be positive'),
@@ -42,6 +46,9 @@ class AnimatedMeshGradientOptions {
   /// Set to `null` for native screen refresh rate (e.g. 120 Hz on ProMotion devices).
   final int? targetFps;
 
+  /// An optional wave that travels through the gradient. `null` turns it off.
+  final MeshGradientDistortion? distortion;
+
   /// Creates a copy of these options with the given fields replaced by new values.
   AnimatedMeshGradientOptions copyWith({
     double? frequency,
@@ -49,6 +56,8 @@ class AnimatedMeshGradientOptions {
     double? speed,
     double? grain,
     int? targetFps,
+    MeshGradientDistortion? distortion,
+    bool clearDistortion = false,
   }) {
     return AnimatedMeshGradientOptions(
       frequency: frequency ?? this.frequency,
@@ -56,6 +65,7 @@ class AnimatedMeshGradientOptions {
       speed: speed ?? this.speed,
       grain: grain ?? this.grain,
       targetFps: targetFps ?? this.targetFps,
+      distortion: clearDistortion ? null : (distortion ?? this.distortion),
     );
   }
 
@@ -68,12 +78,13 @@ class AnimatedMeshGradientOptions {
           amplitude == other.amplitude &&
           speed == other.speed &&
           grain == other.grain &&
-          targetFps == other.targetFps;
+          targetFps == other.targetFps &&
+          distortion == other.distortion;
 
   @override
-  int get hashCode => Object.hash(frequency, amplitude, speed, grain, targetFps);
+  int get hashCode => Object.hash(frequency, amplitude, speed, grain, targetFps, distortion);
 
   @override
   String toString() =>
-      'AnimatedMeshGradientOptions(frequency: $frequency, amplitude: $amplitude, speed: $speed, grain: $grain, targetFps: $targetFps)';
+      'AnimatedMeshGradientOptions(frequency: $frequency, amplitude: $amplitude, speed: $speed, grain: $grain, targetFps: $targetFps, distortion: $distortion)';
 }

@@ -89,6 +89,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
 
   FragmentShader? _shader;
   late final ValueNotifier<double> _timeNotifier;
+  final ValueNotifier<double> _waveTimeNotifier = ValueNotifier<double>(0.0);
   Ticker? _ticker;
 
   Duration _lastElapsed = Duration.zero;
@@ -196,6 +197,11 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     final effectiveSpeed = widget.options.speed * controllerSpeedMultiplier;
 
     _currentTime += deltaSeconds * effectiveSpeed;
+    // Wave time runs in real seconds (not options.speed); set it first, as
+    // the painter repaints on the gradient time below.
+    if (widget.options.distortion != null) {
+      _waveTimeNotifier.value += deltaSeconds * controllerSpeedMultiplier;
+    }
     _timeNotifier.value = _currentTime;
 
     // Mirror current time to controller without triggering circular callbacks
@@ -243,6 +249,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
       _removeControllerListeners(widget.controller!);
     }
     _timeNotifier.dispose();
+    _waveTimeNotifier.dispose();
     _shader?.dispose();
     super.dispose();
   }
@@ -261,6 +268,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
           colors: widget.colors,
           options: widget.options,
           seed: widget.seed,
+          waveTimeNotifier: widget.seed != null ? null : _waveTimeNotifier,
         ),
         willChange: widget.seed == null,
         child: widget.child,
