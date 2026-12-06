@@ -211,9 +211,14 @@ void main()
         finalComp = finalComp + (finalComp * grainNoise(uv) * uGrain);
     }
 
-    // The wave's light is added on top and also shows where the gradient is
-    // see-through.
-    float lightAlpha = clamp(max(light.r, max(light.g, light.b)), 0.0, 1.0);
-    float outAlpha = clamp(finalAlpha + lightAlpha * (1.0 - finalAlpha), 0.0, 1.0);
-    fragColor = vec4(min(finalComp * finalAlpha + light, vec3(outAlpha)), outAlpha);
+    if (uWaveStrength > 0.0) {
+        // The wave's light is added on top and also shows where the gradient
+        // is see-through.
+        float lightAlpha = clamp(max(light.r, max(light.g, light.b)), 0.0, 1.0);
+        float outAlpha = clamp(finalAlpha + lightAlpha * (1.0 - finalAlpha), 0.0, 1.0);
+        fragColor = vec4(min(finalComp * finalAlpha + light, vec3(outAlpha)), outAlpha);
+    } else {
+        // Exactly the output from before the distortion existed.
+        fragColor = vec4(finalComp * finalAlpha, finalAlpha);
+    }
 }
