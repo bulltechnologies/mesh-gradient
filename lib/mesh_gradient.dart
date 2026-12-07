@@ -6,6 +6,7 @@ export 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_g
 export 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_controller.dart';
 export 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_painter.dart';
 export 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_distortion.dart';
+export 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_backdrop.dart';
 
 /// Static Mesh Gradient
 export 'package:mesh_gradient/src/widgets/static_mesh_gradient/static_mesh_gradient.dart';

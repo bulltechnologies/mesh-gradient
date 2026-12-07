@@ -243,11 +243,44 @@ ValueListenableBuilder(
 - `grain`: Adds a grainy texture on the gradient. Values can range from 0 to 1.
 - `seed`: A seed value that gives back a static snapshot of the animation. This stops the animation.
 
+## Distortion wave
+
+`AnimatedMeshGradientOptions.distortion` adds a wave that bends the content
+behind the gradient, for "AI is working" states. Mark the content with a
+`MeshGradientBackdrop` and pass the same controller to the gradient. When the
+wave's `strength` rises above 0, a picture of the content is taken, and the
+wave lifts it like a lens, blurs it around the front, splits its colours where
+it moved, and lays the gradient's colour on the front and the edges. Animate
+`strength` back to 0 to fade it out and release the picture.
+
+```dart
+final backdrop = MeshGradientBackdropController();
+
+Stack(children: [
+  MeshGradientBackdrop(controller: backdrop, color: pageColor, child: content),
+  AnimatedMeshGradient(
+    colors: colors,
+    backdrop: backdrop,
+    options: AnimatedMeshGradientOptions(
+      distortion: MeshGradientDistortion.vertical(strength: working ? 1 : 0),
+    ),
+  ),
+]);
+```
+
+Put the backdrop around what is painted beneath the gradient only, not
+around the gradient or anything above it. `scaled()` adapts the lengths to
+an area smaller than a phone screen.
+
 # Credits
 
 `Mesh Gradient` makes use of the following packages:
 
 - [flutter_shaders](https://pub.dev/packages/flutter_shaders)
+
+The distortion wave's model and shaders are ported from
+[Libraries.dev distortion-waves](https://libraries.dev/waves)
+(MIT, © 2026 Jakub Antalik; see `third_party/distortion_waves/LICENSE`).
 
 # Issues and Contributions
 

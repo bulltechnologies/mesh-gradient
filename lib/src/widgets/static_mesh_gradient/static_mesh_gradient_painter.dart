@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient.dart';
-import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_painter.dart';
 import 'package:mesh_gradient/src/widgets/static_mesh_gradient/static_mesh_gradient_options.dart';
 
 /// A painter that renders a static fluid mesh gradient using a [FragmentShader].
@@ -57,9 +56,6 @@ class StaticMeshGradientPainter extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       shader.setFloat(index++, normalized[i].a);
     }
-
-    // 23..34: this shader's wave distortion, always off for a static gradient.
-    AnimatedMeshGradientPainter.setDistortionUniforms(shader, null, 0.0);
 
     _paint.shader = shader;
     canvas.drawRect(

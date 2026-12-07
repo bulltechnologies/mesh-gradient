@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/animated_mesh_gradient_options.dart';
-import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_distortion.dart';
 
 /// A high-performance [CustomPainter] that paints an animated mesh gradient
 /// using a hardware-accelerated [FragmentShader].
@@ -18,31 +17,7 @@ class AnimatedMeshGradientPainter extends CustomPainter {
     required this.colors,
     required this.options,
     this.seed,
-    this.waveTimeNotifier,
   }) : super(repaint: timeNotifier);
-
-  /// Binds the wave distortion's uniforms (indices 23 to 34 of
-  /// `animated_mesh_gradient.frag`). A null [distortion] turns the wave off.
-  static void setDistortionUniforms(FragmentShader shader, MeshGradientDistortion? distortion, double waveTime) {
-    final MeshGradientDistortion? d = distortion != null && distortion.strength > 0 ? distortion : null;
-    double seconds(Duration value) => value.inMicroseconds / Duration.microsecondsPerSecond;
-    shader.setFloat(23, waveTime);
-    shader.setFloat(24, d?.strength ?? 0.0);
-    shader.setFloat(25, d == null ? 0.5 : (d.origin.x + 1) / 2);
-    shader.setFloat(26, d == null ? 1.0 : (d.origin.y + 1) / 2);
-    shader.setFloat(27, d?.amplitude ?? 0.0);
-    shader.setFloat(28, d?.lensWidth ?? 1.0);
-    shader.setFloat(29, d == null ? 1.0 : seconds(d.period));
-    shader.setFloat(30, d == null ? 1.0 : seconds(d.travel));
-    shader.setFloat(31, d?.aberration ?? 0.0);
-    shader.setFloat(32, d?.rim ?? 0.0);
-    shader.setFloat(33, d?.edgeGlow ?? 0.0);
-    shader.setFloat(34, d?.edgeWidth ?? 0.0);
-  }
-
-  /// Seconds of wave time for [AnimatedMeshGradientOptions.distortion]. It is
-  /// updated together with [timeNotifier], which drives repainting.
-  final ValueListenable<double>? waveTimeNotifier;
 
   /// The fragment shader instance used to render the mesh gradient.
   final FragmentShader shader;
@@ -93,9 +68,6 @@ class AnimatedMeshGradientPainter extends CustomPainter {
     for (int i = 0; i < 4; i++) {
       shader.setFloat(index++, normalizedColors[i].a);
     }
-
-    // 23..34: the optional wave distortion; strength 0 turns it off.
-    setDistortionUniforms(shader, options.distortion, waveTimeNotifier?.value ?? 0.0);
 
     _paint.shader = shader;
     canvas.drawRect(
