@@ -58,23 +58,30 @@ class MeshGradientWaveEasing {
   int get hashCode => Object.hash(x1, y1, x2, y2);
 }
 
-/// A wave that bends the content behind an [AnimatedMeshGradient] while AI is
-/// working: a picture of that content is taken when the wave starts, and the
-/// wave lifts it like a lens, blurs it around the front, splits its colours in
-/// proportion to how far it moved, and leaves the gradient's colour on the
-/// front and the edges.
+/// Makes an [AnimatedMeshGradient] bend the content behind it, as if the mesh
+/// were a sheet of moving glass: a picture of that content is taken when the
+/// strength rises above 0, and two things bend it.
 ///
-/// Ported from Libraries.dev's distortion-waves (MIT, © 2026 Jakub Antalik):
-/// the same wave life (anticipation pull, travel, settle, edge colour wiped
-/// by a later front) and the same lens, progressive blur, spectral split and
-/// edge colour. The library plays one wave between two screens; here both
-/// sides are the same picture and the wave repeats for as long as it is on.
-/// The library's colour palette is replaced by the mesh gradient's colours,
-/// and its touch lean and particles are not ported.
+/// * The flow, for as long as the strength is above 0: the content is
+///   refracted along the slopes of the gradient's own colour bands, read from
+///   the same animated field at the same moment, so it bends where the colours
+///   change and moves exactly with them. The gradient itself is drawn as it
+///   is without a distortion, at [opacity].
+/// * The wave, once each time the strength rises: a front leaves the source,
+///   lifts the content like a lens, blurs it around the front, splits its
+///   colours and leaves the gradient's colour on the front and the edges,
+///   then settles. Set [repeat] to play it again after each [pause].
+///
+/// The wave is ported from Libraries.dev's distortion-waves (MIT, © 2026
+/// Jakub Antalik): the same wave life (anticipation pull, travel, settle,
+/// edge colour wiped by a later front) and the same lens, progressive blur,
+/// spectral split and edge colour. The library's colour palette is replaced
+/// by the mesh gradient's colours, and its touch lean and particles are not
+/// ported.
 ///
 /// The content to bend is marked with a [MeshGradientBackdrop] and passed to
-/// [AnimatedMeshGradient.backdrop]. Without one, the wave bends the gradient
-/// itself.
+/// [AnimatedMeshGradient.backdrop]. Without one there is nothing to bend: the
+/// gradient is drawn with the wave's colour on its front and edges only.
 ///
 /// Lengths are in logical pixels and times in seconds. Defaults are the
 /// library's tuned values for a full phone screen.
@@ -86,7 +93,7 @@ class MeshGradientDistortion {
     this.origin = Alignment.bottomCenter,
     this.sourceSize = const Size(double.infinity, 52),
     this.opacity = 1.0,
-    this.tint = 0.45,
+    this.tint = 1.0,
     this.anticipation = 0.5,
     this.travel = 2.28,
     this.launchGap = 0.0,
@@ -119,7 +126,12 @@ class MeshGradientDistortion {
     this.hairlineLinger = 0.47,
     this.hairlineFade = 3.0,
     this.pause = 0.0,
-  })  : assert(strength >= 0.0 && strength <= 1.0, 'strength must be between 0 and 1'),
+    this.repeat = false,
+    this.flow = 14.0,
+    this.flowAberration = 0.35,
+  })  : assert(flow >= 0.0),
+        assert(flowAberration >= 0.0),
+        assert(strength >= 0.0 && strength <= 1.0, 'strength must be between 0 and 1'),
         assert(opacity >= 0.0 && opacity <= 1.0, 'opacity must be between 0 and 1'),
         assert(tint >= 0.0 && tint <= 1.0, 'tint must be between 0 and 1'),
         assert(anticipation >= 0.0),
@@ -142,7 +154,7 @@ class MeshGradientDistortion {
     Alignment origin = Alignment.bottomCenter,
     Size sourceSize = const Size(double.infinity, 52),
     double opacity = 1.0,
-    double tint = 0.45,
+    double tint = 1.0,
   }) : this(strength: strength, origin: origin, sourceSize: sourceSize, opacity: opacity, tint: tint);
 
   /// The library's horizontal wave: right from a tall source at the left.
@@ -151,7 +163,7 @@ class MeshGradientDistortion {
     Alignment origin = Alignment.centerLeft,
     Size sourceSize = const Size(52, double.infinity),
     double opacity = 1.0,
-    double tint = 0.45,
+    double tint = 1.0,
   }) : this(
           strength: strength,
           type: MeshGradientWaveType.horizontal,
@@ -169,7 +181,7 @@ class MeshGradientDistortion {
     Alignment origin = Alignment.center,
     Size sourceSize = const Size(56, 56),
     double opacity = 1.0,
-    double tint = 0.45,
+    double tint = 1.0,
   }) : this(
           strength: strength,
           type: MeshGradientWaveType.center,
@@ -219,7 +231,9 @@ class MeshGradientDistortion {
   /// The gradient colour's opacity at its fullest, on the wave's front.
   final double opacity;
 
-  /// The share of [opacity] the gradient colour keeps away from the front.
+  /// The share of [opacity] the gradient colour keeps away from the wave's
+  /// front. At 1 (the default) the gradient looks as it does without a
+  /// distortion; below 1 it is fainter except on the front.
   final double tint;
 
   /// Seconds everything is pulled toward the source before the wave leaves.
@@ -316,8 +330,21 @@ class MeshGradientDistortion {
   /// Seconds the hairline takes to be wiped away.
   final double hairlineFade;
 
-  /// Seconds of rest between one wave and the next.
+  /// Seconds of rest between one wave and the next, when they [repeat].
   final double pause;
+
+  /// Whether the wave plays again after each [pause]. Off by default: one
+  /// wave each time the strength rises above 0, and then the flow alone.
+  final bool repeat;
+
+  /// How far, at most, the gradient's moving colour bands bend the content
+  /// behind them, for as long as the strength is above 0. 0 turns the flow
+  /// off.
+  final double flow;
+
+  /// How far red and blue part under the flow, as a share of how far the
+  /// content moved.
+  final double flowAberration;
 
   /// Seconds for one wave, by when the swell has settled and the edges have
   /// cleared (the library's duration, without its particles).
@@ -346,6 +373,7 @@ class MeshGradientDistortion {
       tail: tail * factor,
       rimWidth: rimWidth * factor,
       rimSoftness: rimSoftness * factor,
+      flow: flow * factor,
     );
   }
 
@@ -388,6 +416,9 @@ class MeshGradientDistortion {
     double? hairlineLinger,
     double? hairlineFade,
     double? pause,
+    bool? repeat,
+    double? flow,
+    double? flowAberration,
   }) {
     return MeshGradientDistortion(
       strength: strength ?? this.strength,
@@ -428,6 +459,9 @@ class MeshGradientDistortion {
       hairlineLinger: hairlineLinger ?? this.hairlineLinger,
       hairlineFade: hairlineFade ?? this.hairlineFade,
       pause: pause ?? this.pause,
+      repeat: repeat ?? this.repeat,
+      flow: flow ?? this.flow,
+      flowAberration: flowAberration ?? this.flowAberration,
     );
   }
 
@@ -435,7 +469,8 @@ class MeshGradientDistortion {
         strength, type, origin, sourceSize, opacity, tint, anticipation, travel, launchGap, linger, rimFade, //
         easing, rimEasing, pull, inhale, gatherGlow, amplitude, lensWidth, aberration, swell, blur, blurAhead,
         blurBehind, lead, tail, bandStrength, rimWidth, rimUnevenness, rimStrength, rimSoftness, cornerRadius,
-        rimPulse, hairlineWidth, hairlineOpacity, hairlineWhite, hairlineLinger, hairlineFade, pause,
+        rimPulse, hairlineWidth, hairlineOpacity, hairlineWhite, hairlineLinger, hairlineFade, pause, repeat, flow,
+        flowAberration,
       ];
 
   @override
@@ -447,5 +482,5 @@ class MeshGradientDistortion {
 
   @override
   String toString() => 'MeshGradientDistortion(type: ${type.name}, strength: $strength, origin: $origin, '
-      'sourceSize: $sourceSize, opacity: $opacity, tint: $tint)';
+      'sourceSize: $sourceSize, opacity: $opacity, tint: $tint, repeat: $repeat, flow: $flow)';
 }

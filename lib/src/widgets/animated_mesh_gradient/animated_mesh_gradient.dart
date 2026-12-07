@@ -65,10 +65,10 @@ class AnimatedMeshGradient extends StatefulWidget {
   /// An optional child widget placed on top of the gradient.
   final Widget? child;
 
-  /// The content a [AnimatedMeshGradientOptions.distortion] wave bends,
-  /// marked with a [MeshGradientBackdrop] using the same controller. A
-  /// picture of it is taken each time the wave's strength rises above 0.
-  /// Without one, the wave bends the gradient alone.
+  /// The content a [AnimatedMeshGradientOptions.distortion] bends, marked
+  /// with a [MeshGradientBackdrop] using the same controller. A picture of it
+  /// is taken each time the distortion's strength rises above 0. Without one
+  /// there is nothing to bend, and only the wave's colour shows.
   final MeshGradientBackdropController? backdrop;
 
   /// Helper method that normalizes any list of 2..6 colors into a 4-color quad for the shader.
@@ -223,7 +223,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
       picture?.dispose();
       return;
     }
-    // Without a picture the wave bends the gradient alone.
+    // Without a picture only the wave's colour shows.
     setState(() {
       _picture?.dispose();
       _picture = picture;

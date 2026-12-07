@@ -109,6 +109,12 @@ void main() {
       expect(a.copyWith(clearDistortion: true).distortion, isNull);
       expect(style.copyWith(aberration: 0).aberration, 0);
       expect(style.copyWith(strength: 0.5), isNot(style));
+      expect(style.repeat, isFalse, reason: 'one wave by default');
+      expect(style.tint, 1, reason: 'the gradient keeps its own look by default');
+      expect(style.copyWith(repeat: true).repeat, isTrue);
+      expect(style.copyWith(flow: 3, flowAberration: 0).flow, 3);
+      expect(style.copyWith(flow: 3), isNot(style));
+      expect(style.copyWith(flowAberration: 0), isNot(style));
       expect(style.copyWith(strength: 0.5).hashCode, style.copyWith(strength: 0.5).hashCode);
     });
 
@@ -117,6 +123,7 @@ void main() {
       expect(half.amplitude, style.amplitude / 2);
       expect(half.tail, style.tail / 2);
       expect(half.rimSoftness, style.rimSoftness / 2);
+      expect(half.flow, style.flow / 2);
       expect(half.travel, style.travel);
       expect(half.cornerRadius, style.cornerRadius);
       expect(half.sourceSize, style.sourceSize);
@@ -146,7 +153,7 @@ void main() {
       );
     }
 
-    Widget host(MeshGradientDistortion? distortion, {bool withBackdrop = true}) {
+    Widget host(MeshGradientDistortion? distortion, {bool withBackdrop = true, double speed = 3}) {
       return Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
@@ -161,7 +168,7 @@ void main() {
                   AnimatedMeshGradient(
                     colors: colors,
                     backdrop: withBackdrop ? backdrop : null,
-                    options: AnimatedMeshGradientOptions(speed: 3, targetFps: 24, distortion: distortion),
+                    options: AnimatedMeshGradientOptions(speed: speed, targetFps: 24, distortion: distortion),
                   ),
                 ],
               ),
@@ -213,12 +220,12 @@ void main() {
     /// Shows [distortion] from a still start, lets the picture be taken, and
     /// runs the wave for [run].
     Future<void> show(WidgetTester tester, MeshGradientDistortion? distortion, Duration run,
-        {bool withBackdrop = true}) async {
+        {bool withBackdrop = true, double speed = 3}) async {
       await loadShaders(tester);
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(host(distortion?.copyWith(strength: 0), withBackdrop: withBackdrop));
+      await tester.pumpWidget(host(distortion?.copyWith(strength: 0), withBackdrop: withBackdrop, speed: speed));
       await tester.pump();
-      await tester.pumpWidget(host(distortion, withBackdrop: withBackdrop));
+      await tester.pumpWidget(host(distortion, withBackdrop: withBackdrop, speed: speed));
       await tester.pump();
       // The picture is read from the layer tree off the fake clock.
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -270,7 +277,8 @@ void main() {
     });
 
     testWidgets('before the launch the picture lines up with the live content', (tester) async {
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
+      // No flow: it bends the picture from the first frame.
+      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0, flow: 0);
       await show(tester, null, Duration.zero);
       // The live content alone: the plain gradient is see-through at colour 4.
       await tester.pumpWidget(Directionality(
@@ -290,7 +298,7 @@ void main() {
     });
 
     testWidgets('with a fill, the picture lies on it past the content, with no box edge', (tester) async {
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
+      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0, flow: 0);
       const fill = Color(0xFFE04040);
       Widget inset(MeshGradientDistortion distortion) => Directionality(
             textDirection: TextDirection.ltr,
@@ -355,7 +363,84 @@ void main() {
       }
     });
 
-    testWidgets('without a backdrop the wave bends the gradient alone', (tester) async {
+    // The wave takes about 3.6 s; well after it, only the flow acts.
+    const settled = Duration(milliseconds: 4600);
+
+    testWidgets('once the wave has settled, the gradient looks as it does without a distortion', (tester) async {
+      // A still gradient (speed 0) at time 0 in both, and no flow: what is
+      // left must be the plain gradient at the distortion's opacity over the
+      // content, as Kalo drew it before the wave existed.
+      const opacity = 0.8;
+      await show(tester, const MeshGradientDistortion(opacity: opacity, flow: 0), settled, speed: 0);
+      final distorted = await pixels(tester, 'settled_no_flow');
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: SizedBox.fromSize(
+              size: area,
+              child: Stack(fit: StackFit.expand, children: [
+                content(),
+                Opacity(
+                  opacity: opacity,
+                  child: AnimatedMeshGradient(colors: colors, options: const AnimatedMeshGradientOptions(speed: 0)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      final plain = await pixels(tester, 'plain_reference');
+      expect(changed(distorted, plain), lessThan(area.width * area.height * 0.005));
+    });
+
+    testWidgets('the wave plays once, then rests; with repeat it comes back', (tester) async {
+      // A still gradient and no flow, so only the wave can change anything.
+      const once = MeshGradientDistortion(flow: 0);
+      await show(tester, once, settled, speed: 0);
+      final rested = await pixels(tester);
+      await show(tester, once, settled + const Duration(milliseconds: 1500), speed: 0);
+      final later = await pixels(tester);
+      expect(changed(rested, later), 0, reason: 'nothing moves once the wave has settled');
+
+      final again = once.copyWith(repeat: true);
+      await show(tester, again, settled, speed: 0);
+      final first = await pixels(tester);
+      await show(tester, again, settled + const Duration(milliseconds: 1500), speed: 0);
+      final second = await pixels(tester);
+      expect(changed(first, second), greaterThan(1000), reason: 'a second wave is in flight');
+    });
+
+    testWidgets('after the wave, the flow keeps bending the content as the gradient moves', (tester) async {
+      // No colour, so any change is the content moving.
+      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
+      await show(tester, bendOnly, settled);
+      final a = await pixels(tester, 'flow_a');
+      await show(tester, bendOnly, settled + const Duration(milliseconds: 500));
+      final b = await pixels(tester, 'flow_b');
+      expect(changed(a, b), greaterThan(1500), reason: 'the bend moved with the bands');
+
+      // The same without the flow: the content rests.
+      final still = bendOnly.copyWith(flow: 0);
+      await show(tester, still, settled);
+      final c = await pixels(tester);
+      await show(tester, still, settled + const Duration(milliseconds: 500));
+      final d = await pixels(tester);
+      expect(changed(c, d), 0);
+    });
+
+    testWidgets('frames of the flow with the gradient, for review', (tester) async {
+      for (final ms in <int>[4600, 5000, 5400, 5800]) {
+        await show(tester, const MeshGradientDistortion(), Duration(milliseconds: ms));
+        await pixels(tester, 'flow_full_$ms');
+        await show(tester, const MeshGradientDistortion(flow: 0), Duration(milliseconds: ms));
+        await pixels(tester, 'flow_none_$ms');
+      }
+    });
+
+    testWidgets('without a backdrop only the wave colour shows', (tester) async {
       await show(tester, style, const Duration(milliseconds: 1000), withBackdrop: false);
       expect(wavePainter(tester)!.picture, isNull);
       await pixels(tester, 'no_backdrop');

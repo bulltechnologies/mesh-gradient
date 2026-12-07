@@ -39,7 +39,7 @@ class MeshGradientWavePainter extends CustomPainter {
     required this.picture,
     required this.blank,
     this.seed,
-  }) : super(repaint: timeNotifier);
+  }) : super(repaint: Listenable.merge(<Listenable?>[timeNotifier, waveTimeNotifier]));
 
   /// The blur radius of the near copy, as the library's.
   static const double nearBlur = 7.0;
@@ -62,8 +62,10 @@ class MeshGradientWavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (distortion.strength <= 0 || size.isEmpty) return;
     final time = seed ?? timeNotifier?.value ?? 0.0;
-    final cycle = distortion.cycle;
-    final waveSeconds = (waveTimeNotifier?.value ?? 0.0) % cycle;
+    // One wave, then it rests where it settled (MeshGradientWaveFront.at
+    // clamps to the duration, where nothing of it acts); or one per cycle.
+    final elapsed = waveTimeNotifier?.value ?? 0.0;
+    final waveSeconds = distortion.repeat ? elapsed % distortion.cycle : elapsed;
     final front = MeshGradientWaveFront.at(
       waveSeconds,
       source: MeshGradientWaveFront.sourceRect(distortion, size),
@@ -94,7 +96,7 @@ class MeshGradientWavePainter extends CustomPainter {
     put(distortion.amplitude);
     put(distortion.lensWidth);
     put(distortion.aberration);
-    put(0);
+    put(distortion.flow);
     put(distortion.blur);
     put(distortion.blurAhead);
     put(distortion.blurBehind);
@@ -110,7 +112,7 @@ class MeshGradientWavePainter extends CustomPainter {
     put(distortion.hairlineWidth);
     put(distortion.hairlineOpacity);
     put(distortion.hairlineWhite);
-    put(0);
+    put(distortion.flowAberration);
     final picture = this.picture;
     put(distortion.opacity);
     put(distortion.tint);

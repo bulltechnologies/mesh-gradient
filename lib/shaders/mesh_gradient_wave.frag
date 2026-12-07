@@ -1,14 +1,16 @@
 #include <flutter/runtime_effect.glsl>
 
-// AnimatedMeshGradient with a MeshGradientDistortion wave bending a picture of
-// the content behind it.
+// AnimatedMeshGradient bending a picture of the content behind it
+// (MeshGradientDistortion): always by the flow of its own colour bands, and
+// once by the wave.
 //
 // The wave field, lens, progressive blur mask and edge colour are ported from
 // Libraries.dev distortion-waves, ios/DistortionWaveShaders.metal (MIT,
 // © 2026 Jakub Antalik; see third_party/distortion_waves/LICENSE). Changes:
 // both sides of the library's transition are the same picture, so there is no
-// cover zone; the palette is replaced by the mesh gradient's colour, which the
-// wave bends too; the blur's two copies are pre-blurred pictures.
+// cover zone; the palette is replaced by the mesh gradient's colour, drawn
+// unbent; the blur's two copies are pre-blurred pictures. The flow is not
+// from the library.
 //
 // Everything is read from one signed distance to the front:
 //   d > 0  the wave has not got here yet
@@ -51,11 +53,11 @@ uniform mat4 uFA;    // columns uF0..uF3
 #define uF2 uFA[2]   // width, height, gravity, glow
 #define uF3 uFA[3]   // clearRadius, rim, tilt, ring
 uniform vec4 uF4;    // hold, launched, hairClearRadius, -
-uniform vec4 uLens;  // amplitude, lensWidth, aberration, -
+uniform vec4 uLens;  // amplitude, lensWidth, aberration, flow
 uniform vec4 uBlur;  // blur, blurAhead, blurBehind, nearBlur
 uniform vec4 uBand;  // lead, tail, bandStrength, cornerRadius
 uniform vec4 uRim;   // rimWidth, rimSoftness, rimUnevenness, rimPulse
-uniform vec4 uHair;  // hairlineWidth, hairlineOpacity, hairlineWhite, -
+uniform vec4 uHair;  // hairlineWidth, hairlineOpacity, hairlineWhite, flowAberration
 uniform vec4 uMix;   // opacity, tint, picture on (0/1), -
 uniform vec4 uRegion; // the picture's rect in the gradient: left, top, width, height
 uniform vec4 uFill;  // premultiplied colour under the picture
@@ -111,7 +113,9 @@ float grainNoise(vec2 p)
     return fract(sin(dot(p * -1.0, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-vec4 meshColor(vec2 fragPx)
+// The two blends that make the gradient's colour at fragPx: across its layers
+// (x) and from one layer to the other (y), each 0-1.
+vec2 meshBands(vec2 fragPx)
 {
     vec2 uv = fragPx / uSize;
     float ratio = uSize.x / uSize.y;
@@ -124,13 +128,35 @@ vec4 meshColor(vec2 fragPx)
     float speed = uTime * uSpeed;
     tuv.x += sin(tuv.y * uFrequency + speed) / uAmplitude;
     tuv.y += sin(tuv.x * uFrequency * 1.5 + speed) / (uAmplitude * 0.5);
-    float layerFactor = S(-0.3, 0.2, (tuv * kRotMinus5).x);
-    vec3 layer1 = mix(uColor1, uColor2, layerFactor);
-    float layer1Alpha = mix(uColor1Alpha, uColor2Alpha, layerFactor);
-    vec3 layer2 = mix(uColor3, uColor4, layerFactor);
-    float layer2Alpha = mix(uColor3Alpha, uColor4Alpha, layerFactor);
-    float blendFactor = S(0.5, -0.3, tuv.y);
-    return vec4(mix(layer1, layer2, blendFactor), mix(layer1Alpha, layer2Alpha, blendFactor));
+    return vec2(S(-0.3, 0.2, (tuv * kRotMinus5).x), S(0.5, -0.3, tuv.y));
+}
+
+vec4 meshColorOf(vec2 bands)
+{
+    vec3 layer1 = mix(uColor1, uColor2, bands.x);
+    float layer1Alpha = mix(uColor1Alpha, uColor2Alpha, bands.x);
+    vec3 layer2 = mix(uColor3, uColor4, bands.x);
+    float layer2Alpha = mix(uColor3Alpha, uColor4Alpha, bands.x);
+    return vec4(mix(layer1, layer2, bands.y), mix(layer1Alpha, layer2Alpha, bands.y));
+}
+
+// The flow: the gradient read as a sheet of glass whose thickness is its two
+// blends, so the content behind is pushed along their slopes. It is the same
+// field, at the same moment, as the colour drawn over it, so the bend sits
+// where the colours change and moves with them. Steepest where a band is
+// sharpest; about uLens.w pixels there.
+vec2 flowAt(vec2 p, vec2 bands)
+{
+    const float e = 1.5;
+    float h = bands.x + bands.y;
+    vec2 bx = meshBands(p + vec2(e, 0.0));
+    vec2 by = meshBands(p + vec2(0.0, e));
+    vec2 slope = vec2(bx.x + bx.y - h, by.x + by.y - h) / e;
+    // A blend's steepest slope is 3 per half the area (smoothstep over 0.5).
+    vec2 push = slope * min(uSize.x, uSize.y) / 3.0 * uLens.w;
+    float l = length(push);
+    float most = uLens.w * 1.5;
+    return l > most ? push * (most / l) : push;
 }
 
 // ─── The field ───────────────────────────────────────────────────────────────
@@ -319,6 +345,14 @@ void main()
     vec2 s = p - swollen + inward * pulled * exp(-r / 900.0);
     vec2 split = (swollen - inward * pulled * exp(-r / 240.0)) * uLens.z;
 
+    // ── The flow: the gradient's own bands bend the content, always.
+    vec2 bands = meshBands(p);
+    if (uLens.w > 0.0 && uMix.z > 0.5) {
+        vec2 flow = flowAt(p, bands) * strength;
+        s -= flow;
+        split += flow * uHair.w;
+    }
+
     // ── The picture, sampled where the lens moved it, blurred around the
     // front: over the whole area when it has a fill to lie on, otherwise
     // only where it was taken.
@@ -341,9 +375,9 @@ void main()
         content *= strength;
     }
 
-    // ── The gradient's colour, bent by the same lens: a tint everywhere and
-    // the band riding the front.
-    vec4 mesh = meshColor(s);
+    // ── The gradient's colour, unbent, as without a distortion; the wave
+    // adds the band riding its front.
+    vec4 mesh = meshColorOf(bands);
     vec3 meshRgb = mesh.rgb;
     if (uGrain > 0.0) {
         meshRgb = meshRgb + (meshRgb * grainNoise(p / uSize) * uGrain);
