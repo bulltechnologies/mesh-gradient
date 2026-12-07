@@ -6,127 +6,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mesh_gradient/mesh_gradient.dart';
-import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_wave_front.dart';
 import 'package:mesh_gradient/src/widgets/animated_mesh_gradient/mesh_gradient_wave_painter.dart';
 
-/// The distortion wave of [AnimatedMeshGradient], ported from Libraries.dev
-/// distortion-waves: its model, and the picture of the content behind it
-/// that it bends.
+/// The distortion of [AnimatedMeshGradient]: a picture of the content behind
+/// it, bent by a calm, broad copy of the gradient's own field.
 ///
 /// Set MESH_WAVE_FRAMES to a folder to also write rendered frames there.
 void main() {
-  const style = MeshGradientDistortion.vertical();
-  const size = Size(390, 844);
-  final source = MeshGradientWaveFront.sourceRect(style, size);
+  const style = MeshGradientDistortion();
 
-  group('wave model', () {
-    test('the vertical wave lasts as the library computes it', () {
-      // anticipation + max(travel * 0.6, linger + rimFade, linger + hairlineLinger + hairlineFade)
-      expect(style.duration, closeTo(0.5 + (-0.35 + 0.47 + 3.0), 1e-9));
-      expect(const MeshGradientDistortion.center().duration, closeTo(0.25 + (-0.35 + 0.96 + 3.0), 1e-9));
-    });
-
-    test('the source is a pill at the origin, spanning the width less 16 a side', () {
-      expect(source.width, 390 - 32);
-      expect(source.height, 52);
-      expect(source.center, const Offset(195, 844));
-    });
-
-    test('nothing acts at either end, so the loop has no seam', () {
-      for (final seconds in <double>[0, style.duration]) {
-        final front = MeshGradientWaveFront.at(seconds, source: source, size: size, style: style);
-        expect(front.energy, closeTo(0, 1e-9), reason: 'energy at $seconds');
-        expect(front.gravity, closeTo(0, 1e-9), reason: 'gravity at $seconds');
-        expect(front.glow, closeTo(0, 1e-9), reason: 'glow at $seconds');
-        expect(front.rim, closeTo(0, 1e-9), reason: 'rim at $seconds');
-      }
-    });
-
-    test('gravity pulls in the anticipation and lets go after the launch', () {
-      final gathered = MeshGradientWaveFront.at(style.anticipation, source: source, size: size, style: style);
-      expect(gathered.gravity, closeTo(style.pull, 1e-6));
-      expect(gathered.launched, isFalse);
-      final gone = MeshGradientWaveFront.at(style.anticipation + 0.3, source: source, size: size, style: style);
-      expect(gone.gravity, 0);
-      expect(gone.launched, isTrue);
-    });
-
-    test('the front leaves the source, crosses the area and clears it', () {
-      var last = -double.infinity;
-      for (var t = style.anticipation; t <= style.anticipation + style.travel; t += 0.05) {
-        final front = MeshGradientWaveFront.at(t, source: source, size: size, style: style);
-        expect(front.radius, greaterThanOrEqualTo(last));
-        last = front.radius;
-      }
-      final start = MeshGradientWaveFront.at(style.anticipation, source: source, size: size, style: style);
-      expect(start.radius, closeTo(26, 1e-6), reason: 'the source outline: half its height');
-      expect(start.spine, closeTo((390 - 32) / 2 - 26, 1e-6));
-      final end = MeshGradientWaveFront.at(style.anticipation + style.travel, source: source, size: size, style: style);
-      expect(end.hasCleared, isTrue);
-      expect(end.spine, 0, reason: 'the pill has opened into an arc');
-    });
-
-    test('the swell peaks in flight', () {
-      final flying = MeshGradientWaveFront.at(style.anticipation + 0.2, source: source, size: size, style: style);
-      expect(flying.energy, greaterThan(0.9));
-      expect(flying.glow, greaterThan(0.9));
-    });
-
-    test('the field is packed in the library order, padded to 20', () {
-      final front = MeshGradientWaveFront.at(1, source: source, size: size, style: style);
-      final packed = front.packed;
-      expect(packed, hasLength(20));
-      expect(packed.sublist(0, 4), <double>[front.origin.dx, front.origin.dy, front.spine, front.radius]);
-      expect(packed[8], size.width);
-      expect(packed[9], size.height);
-      expect(packed[12], front.clearRadius);
-      expect(packed[18], front.hairClearRadius);
-    });
-
-    test('the edge lumps are seven fixed triplets', () {
-      final a = MeshGradientWaveFront.rimLumps(1.5, size, 62, 0.6);
-      expect(a, hasLength(21));
-      expect(MeshGradientWaveFront.rimLumps(1.5, size, 62, 0.6), a);
-      for (var i = 0; i < 7; i++) {
-        expect(a[i * 3 + 1], greaterThan(0), reason: 'length');
-        expect(a[i * 3 + 2], greaterThan(0), reason: 'depth');
-      }
-    });
-
-    test('easing matches CSS cubic-bezier at its ends and midpoint', () {
-      const linear = MeshGradientWaveEasing(0, 0, 1, 1);
-      expect(linear.transform(0.5), closeTo(0.5, 1e-4));
-      expect(style.easing.transform(0), 0);
-      expect(style.easing.transform(1), 1);
-      expect(style.easing.transform(0.3), greaterThan(0.6), reason: 'leaves at full speed');
+  group('settings', () {
+    test('defaults', () {
+      expect(style.strength, 1);
+      expect(style.opacity, 1);
+      expect(style.flow, 40);
+      expect(style.flowBreadth, 0.25);
+      expect(style.flowPace, 0.15);
+      expect(style.flowTwist, 0.35);
+      expect(style.flowAberration, 0.2);
     });
 
     test('options compare and copy the distortion', () {
-      const a = AnimatedMeshGradientOptions(distortion: MeshGradientDistortion.vertical());
-      expect(a, const AnimatedMeshGradientOptions(distortion: MeshGradientDistortion.vertical()));
+      const a = AnimatedMeshGradientOptions(distortion: MeshGradientDistortion());
+      expect(a, const AnimatedMeshGradientOptions(distortion: MeshGradientDistortion()));
       expect(a, isNot(const AnimatedMeshGradientOptions()));
       expect(a.copyWith(speed: 1).distortion, a.distortion);
       expect(a.copyWith(clearDistortion: true).distortion, isNull);
-      expect(style.copyWith(aberration: 0).aberration, 0);
-      expect(style.copyWith(strength: 0.5), isNot(style));
-      expect(style.repeat, isFalse, reason: 'one wave by default');
-      expect(style.tint, 1, reason: 'the gradient keeps its own look by default');
-      expect(style.copyWith(repeat: true).repeat, isTrue);
-      expect(style.copyWith(flow: 3, flowAberration: 0).flow, 3);
-      expect(style.copyWith(flow: 3), isNot(style));
-      expect(style.copyWith(flowAberration: 0), isNot(style));
+      for (final changed in <MeshGradientDistortion>[
+        style.copyWith(strength: 0.5),
+        style.copyWith(opacity: 0.5),
+        style.copyWith(flow: 3),
+        style.copyWith(flowBreadth: 0.3),
+        style.copyWith(flowPace: 1),
+        style.copyWith(flowTwist: 1),
+        style.copyWith(flowAberration: 0),
+      ]) {
+        expect(changed, isNot(style));
+      }
+      expect(style.copyWith(flow: 3).flow, 3);
       expect(style.copyWith(strength: 0.5).hashCode, style.copyWith(strength: 0.5).hashCode);
     });
 
-    test('scaled multiplies lengths and keeps times and the area', () {
-      final half = style.scaled(0.5);
-      expect(half.amplitude, style.amplitude / 2);
-      expect(half.tail, style.tail / 2);
-      expect(half.rimSoftness, style.rimSoftness / 2);
-      expect(half.flow, style.flow / 2);
-      expect(half.travel, style.travel);
-      expect(half.cornerRadius, style.cornerRadius);
-      expect(half.sourceSize, style.sourceSize);
+    test('scaled multiplies the push and keeps the rest', () {
+      final small = style.scaled(0.5);
+      expect(small.flow, style.flow / 2);
+      expect(small.flowBreadth, style.flowBreadth);
+      expect(small.flowPace, style.flowPace);
+      expect(small.flowTwist, style.flowTwist);
     });
   });
 
@@ -134,18 +60,21 @@ void main() {
     final boundary = GlobalKey();
     final backdrop = MeshGradientBackdropController();
     const colors = <Color>[Color(0xFFDB77FF), Color(0xFF827BFF), Color(0xFFFF7B91), Color(0x00000000)];
-    const area = Size(240, 400);
+    const card = Size(240, 400);
+    const phone = Size(390, 844);
 
     // Content with sharp edges everywhere, so any bend shows.
-    Widget content() {
+    Widget content(Size area) {
+      final rows = (area.height / 20).ceil();
+      final columns = (area.width / 20).ceil();
       return Column(
         children: [
-          for (var i = 0; i < 20; i++)
+          for (var i = 0; i < rows; i++)
             Container(
               height: 20,
               color: i.isEven ? const Color(0xFF203040) : const Color(0xFFF2EEE6),
               child: Row(children: [
-                for (var j = 0; j < 12; j++)
+                for (var j = 0; j < columns; j++)
                   Container(width: 20, color: (i + j) % 3 == 0 ? const Color(0xFF3AA0FF) : null),
               ]),
             ),
@@ -153,7 +82,7 @@ void main() {
       );
     }
 
-    Widget host(MeshGradientDistortion? distortion, {bool withBackdrop = true, double speed = 3}) {
+    Widget host(MeshGradientDistortion? distortion, {bool withBackdrop = true, double speed = 3, Size area = card}) {
       return Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
@@ -164,11 +93,22 @@ void main() {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  MeshGradientBackdrop(controller: backdrop, color: const Color(0xFFFFFFFF), child: content()),
+                  MeshGradientBackdrop(
+                    controller: backdrop,
+                    color: const Color(0xFFFFFFFF),
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        maxWidth: double.infinity,
+                        maxHeight: double.infinity,
+                        child: content(area),
+                      ),
+                    ),
+                  ),
                   AnimatedMeshGradient(
                     colors: colors,
                     backdrop: withBackdrop ? backdrop : null,
-                    options: AnimatedMeshGradientOptions(speed: speed, targetFps: 24, distortion: distortion),
+                    options: AnimatedMeshGradientOptions(speed: speed, targetFps: 60, distortion: distortion),
                   ),
                 ],
               ),
@@ -178,27 +118,19 @@ void main() {
       );
     }
 
-    Future<ui.Image> grab(WidgetTester tester) async {
-      late ui.Image image;
-      await tester.runAsync(() async {
-        final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        image = await ro.toImage(pixelRatio: 1);
-      });
-      return image;
-    }
-
     Future<Uint8List> pixels(WidgetTester tester, [String? frame]) async {
-      final image = await grab(tester);
       late Uint8List bytes;
       await tester.runAsync(() async {
+        final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await ro.toImage(pixelRatio: 1);
         bytes = (await image.toByteData())!.buffer.asUint8List();
         final dir = Platform.environment['MESH_WAVE_FRAMES'];
         if (frame != null && dir != null) {
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
           File('$dir/$frame.png').writeAsBytesSync(png!.buffer.asUint8List());
         }
+        image.dispose();
       });
-      image.dispose();
       return bytes;
     }
 
@@ -218,27 +150,33 @@ void main() {
     }
 
     /// Shows [distortion] from a still start, lets the picture be taken, and
-    /// runs the wave for [run].
+    /// runs it for [run].
     Future<void> show(WidgetTester tester, MeshGradientDistortion? distortion, Duration run,
-        {bool withBackdrop = true, double speed = 3}) async {
+        {bool withBackdrop = true, double speed = 3, Size area = card}) async {
+      // The test view is 800 x 600: give the phone a phone-sized view (at
+      // the test's ratio of 3).
+      if (area.height > 600) {
+        tester.view.physicalSize = const Size(1200, 2700);
+        addTearDown(tester.view.resetPhysicalSize);
+      }
       await loadShaders(tester);
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(host(distortion?.copyWith(strength: 0), withBackdrop: withBackdrop, speed: speed));
+      await tester.pumpWidget(host(distortion?.copyWith(strength: 0), withBackdrop: withBackdrop, speed: speed, area: area));
       await tester.pump();
-      await tester.pumpWidget(host(distortion, withBackdrop: withBackdrop, speed: speed));
+      await tester.pumpWidget(host(distortion, withBackdrop: withBackdrop, speed: speed, area: area));
       await tester.pump();
       // The picture is read from the layer tree off the fake clock.
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
       var elapsed = Duration.zero;
-      const step = Duration(milliseconds: 42);
+      const step = Duration(milliseconds: 50);
       while (elapsed < run) {
         await tester.pump(step);
         elapsed += step;
       }
     }
 
-    MeshGradientWavePainter? wavePainter(WidgetTester tester) {
+    MeshGradientWavePainter? painter(WidgetTester tester) {
       for (final paint in tester.widgetList<CustomPaint>(find.byType(CustomPaint))) {
         final painter = paint.painter;
         if (painter is MeshGradientWavePainter) return painter;
@@ -246,9 +184,25 @@ void main() {
       return null;
     }
 
+    /// Changed pixels between frames 100 ms apart, summed over a second, at
+    /// the phone's size and Kalo's pace, with no colour drawn.
+    Future<int> motion(WidgetTester tester, MeshGradientDistortion distortion, String name) async {
+      await show(tester, distortion.copyWith(opacity: 0.0001), const Duration(seconds: 2), speed: 2, area: phone);
+      var total = 0;
+      var previous = await pixels(tester, '${name}_0');
+      for (var i = 1; i <= 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 50));
+        final next = await pixels(tester, '${name}_$i');
+        total += changed(previous, next);
+        previous = next;
+      }
+      return total;
+    }
+
     testWidgets('without a distortion the plain gradient is drawn, as before', (tester) async {
       await show(tester, null, const Duration(milliseconds: 200));
-      expect(wavePainter(tester), isNull);
+      expect(painter(tester), isNull);
       expect(
         tester.widgetList<CustomPaint>(find.byType(CustomPaint)).any((p) => p.painter is AnimatedMeshGradientPainter),
         isTrue,
@@ -257,48 +211,41 @@ void main() {
 
     testWidgets('a picture of the backdrop is taken where the gradient covers it', (tester) async {
       await show(tester, style, const Duration(milliseconds: 100));
-      final picture = wavePainter(tester)!.picture;
+      final picture = painter(tester)!.picture;
       expect(picture, isNotNull);
-      expect(picture!.rect, Offset.zero & area);
-      expect(picture.sharp.width, area.width.round() * 3, reason: "at the test view's ratio, 3");
-      expect(picture.near.width, (area.width * 3 * 0.5).round(), reason: 'near copy at half size');
-      expect(picture.far.width, (area.width * 3 * 0.25).round(), reason: 'far copy at a quarter');
+      expect(picture!.rect, Offset.zero & card);
+      expect(picture.sharp.width, card.width.round() * 3, reason: "at the test view's ratio, 3");
       expect(picture.fill, const Color(0xFFFFFFFF));
     });
 
-    testWidgets('in flight the wave bends the content, not only the colour', (tester) async {
-      // No colour at all: any change is the bend.
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
-      await show(tester, bendOnly, const Duration(milliseconds: 60));
-      final still = await pixels(tester, 'bend_only_start');
-      await show(tester, bendOnly, const Duration(milliseconds: 1000));
-      final bent = await pixels(tester, 'bend_only_flight');
-      expect(changed(still, bent), greaterThan(4000), reason: 'the stripes moved under the front');
-    });
-
-    testWidgets('before the launch the picture lines up with the live content', (tester) async {
-      // No flow: it bends the picture from the first frame.
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0, flow: 0);
+    testWidgets('with no bend, the picture covers the live content exactly', (tester) async {
       await show(tester, null, Duration.zero);
-      // The live content alone: the plain gradient is see-through at colour 4.
       await tester.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
           child: RepaintBoundary(
             key: boundary,
-            child: SizedBox.fromSize(size: area, child: content()),
+            child: SizedBox.fromSize(
+              size: card,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
+                  child: content(card),
+                ),
+              ),
+            ),
           ),
         ),
       ));
       final live = await pixels(tester, 'live');
-      await show(tester, bendOnly, Duration.zero);
-      final pictured = await pixels(tester, 'pictured_start');
-      expect(changed(live, pictured), lessThan(area.width * area.height * 0.01),
-          reason: 'at time 0 nothing is bent, so the picture covers the content exactly');
+      await show(tester, const MeshGradientDistortion(opacity: 0.0001, flow: 0), Duration.zero);
+      final pictured = await pixels(tester, 'pictured');
+      expect(changed(live, pictured), lessThan(card.width * card.height * 0.01));
     });
 
-    testWidgets('with a fill, the picture lies on it past the content, with no box edge', (tester) async {
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0, flow: 0);
+    testWidgets('with a fill, the picture lies on it past the content', (tester) async {
       const fill = Color(0xFFE04040);
       Widget inset(MeshGradientDistortion distortion) => Directionality(
             textDirection: TextDirection.ltr,
@@ -306,7 +253,7 @@ void main() {
               child: RepaintBoundary(
                 key: boundary,
                 child: SizedBox.fromSize(
-                  size: area,
+                  size: card,
                   child: Stack(fit: StackFit.expand, children: [
                     const ColoredBox(color: Color(0xFF000000)),
                     Padding(
@@ -314,14 +261,7 @@ void main() {
                       child: MeshGradientBackdrop(
                         controller: backdrop,
                         color: fill,
-                        child: ClipRect(
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            maxWidth: double.infinity,
-                            maxHeight: double.infinity,
-                            child: content(),
-                          ),
-                        ),
+                        child: const ColoredBox(color: Color(0xFF2040E0)),
                       ),
                     ),
                     AnimatedMeshGradient(
@@ -334,54 +274,41 @@ void main() {
               ),
             ),
           );
+      const still = MeshGradientDistortion(opacity: 0.0001, flow: 0);
       await loadShaders(tester);
-      await tester.pumpWidget(inset(bendOnly.copyWith(strength: 0)));
+      await tester.pumpWidget(inset(still.copyWith(strength: 0)));
       await tester.pump();
-      await tester.pumpWidget(inset(bendOnly));
+      await tester.pumpWidget(inset(still));
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
-      final picture = wavePainter(tester)!.picture!;
-      expect(picture.rect, const Rect.fromLTWH(40, 40, 160, 320));
+      expect(painter(tester)!.picture!.rect, const Rect.fromLTWH(40, 40, 160, 320));
       final bytes = await pixels(tester, 'fill_around');
-      int at(int x, int y) => bytes[(y * area.width.round() + x) * 4];
-      expect(at(10, 10), greaterThan(200), reason: 'outside the content: the fill (red), not the live black');
-      expect(at(120, 200), isNot(greaterThan(200)), reason: 'inside: the content');
+      int red(int x, int y) => bytes[(y * card.width.round() + x) * 4];
+      expect(red(10, 10), greaterThan(200), reason: 'outside the content: the fill, not the live black');
+      expect(red(120, 200), lessThan(100), reason: 'inside: the content');
     });
 
-    testWidgets('frames of the full look, with colour, for review', (tester) async {
-      final frames = <String, MeshGradientDistortion>{
-        'vertical': const MeshGradientDistortion.vertical(),
-        'center': const MeshGradientDistortion.center(),
-        'horizontal': const MeshGradientDistortion.horizontal(),
-      };
-      for (final entry in frames.entries) {
-        for (final ms in <int>[300, 700, 1100, 1700, 2600]) {
-          await show(tester, entry.value, Duration(milliseconds: ms));
-          await pixels(tester, '${entry.key}_$ms');
-        }
-      }
-    });
-
-    // The wave takes about 3.6 s; well after it, only the flow acts.
-    const settled = Duration(milliseconds: 4600);
-
-    testWidgets('once the wave has settled, the gradient looks as it does without a distortion', (tester) async {
-      // A still gradient (speed 0) at time 0 in both, and no flow: what is
-      // left must be the plain gradient at the distortion's opacity over the
-      // content, as Kalo drew it before the wave existed.
+    testWidgets('with no bend, the gradient looks as it does without a distortion', (tester) async {
       const opacity = 0.8;
-      await show(tester, const MeshGradientDistortion(opacity: opacity, flow: 0), settled, speed: 0);
-      final distorted = await pixels(tester, 'settled_no_flow');
+      await show(tester, const MeshGradientDistortion(opacity: opacity, flow: 0), const Duration(seconds: 1), speed: 0);
+      final distorted = await pixels(tester, 'no_bend');
       await tester.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
           child: RepaintBoundary(
             key: boundary,
             child: SizedBox.fromSize(
-              size: area,
+              size: card,
               child: Stack(fit: StackFit.expand, children: [
-                content(),
+                ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    maxWidth: double.infinity,
+                    maxHeight: double.infinity,
+                    child: content(card),
+                  ),
+                ),
                 Opacity(
                   opacity: opacity,
                   child: AnimatedMeshGradient(colors: colors, options: const AnimatedMeshGradientOptions(speed: 0)),
@@ -393,87 +320,93 @@ void main() {
       ));
       await tester.pump();
       final plain = await pixels(tester, 'plain_reference');
-      expect(changed(distorted, plain), lessThan(area.width * area.height * 0.005));
+      expect(changed(distorted, plain), lessThan(card.width * card.height * 0.005));
     });
 
-    testWidgets('the wave plays once, then rests; with repeat it comes back', (tester) async {
-      // A still gradient and no flow, so only the wave can change anything.
-      const once = MeshGradientDistortion(flow: 0);
-      await show(tester, once, settled, speed: 0);
-      final rested = await pixels(tester);
-      await show(tester, once, settled + const Duration(milliseconds: 1500), speed: 0);
-      final later = await pixels(tester);
-      expect(changed(rested, later), 0, reason: 'nothing moves once the wave has settled');
+    testWidgets('the bend moves the content, and keeps moving with the gradient', (tester) async {
+      const bendOnly = MeshGradientDistortion(opacity: 0.0001);
+      await show(tester, bendOnly.copyWith(flow: 0), const Duration(seconds: 2), area: phone);
+      final straight = await pixels(tester);
+      await show(tester, bendOnly, const Duration(seconds: 2), area: phone);
+      final bent = await pixels(tester, 'bend_a');
+      expect(changed(straight, bent), greaterThan(phone.width * phone.height * 0.1), reason: 'the content is bent');
+      await show(tester, bendOnly, const Duration(seconds: 4), area: phone);
+      final later = await pixels(tester, 'bend_b');
+      expect(changed(bent, later), greaterThan(phone.width * phone.height * 0.05), reason: 'and the bend drifts');
 
-      final again = once.copyWith(repeat: true);
-      await show(tester, again, settled, speed: 0);
-      final first = await pixels(tester);
-      await show(tester, again, settled + const Duration(milliseconds: 1500), speed: 0);
-      final second = await pixels(tester);
-      expect(changed(first, second), greaterThan(1000), reason: 'a second wave is in flight');
+      // Without the bend nothing moves.
+      await show(tester, bendOnly.copyWith(flow: 0), const Duration(seconds: 4), area: phone);
+      expect(changed(straight, await pixels(tester)), 0);
     });
 
-    testWidgets('after the wave, the flow keeps bending the content as the gradient moves', (tester) async {
-      // No colour, so any change is the content moving.
-      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
-      await show(tester, bendOnly, settled);
-      final a = await pixels(tester, 'flow_a');
-      await show(tester, bendOnly, settled + const Duration(milliseconds: 500));
-      final b = await pixels(tester, 'flow_b');
-      expect(changed(a, b), greaterThan(1500), reason: 'the bend moved with the bands');
-
-      // The same without the flow: the content rests.
-      final still = bendOnly.copyWith(flow: 0);
-      await show(tester, still, settled);
-      final c = await pixels(tester);
-      await show(tester, still, settled + const Duration(milliseconds: 500));
-      final d = await pixels(tester);
-      expect(changed(c, d), 0);
+    testWidgets('the bend is calmer than one that follows the mesh closely', (tester) async {
+      // The defaults against the same push read over a short span, at the
+      // gradient's own pace and twist, which wobbles with every turn of the
+      // mesh (as the bend did before, 7 December 2026).
+      final calm = await motion(tester, style, 'calm');
+      final busy = await motion(tester, style.copyWith(flowBreadth: 0.01, flowPace: 1, flowTwist: 1), 'busy');
+      // ignore: avoid_print
+      print('changed pixels over 1 s at 100 ms steps: calm $calm, busy $busy');
+      expect(calm, lessThan(busy * 0.35));
     });
 
-    testWidgets('frames of the flow with the gradient, for review', (tester) async {
-      for (final ms in <int>[4600, 5000, 5400, 5800]) {
-        await show(tester, const MeshGradientDistortion(), Duration(milliseconds: ms));
-        await pixels(tester, 'flow_full_$ms');
-        await show(tester, const MeshGradientDistortion(flow: 0), Duration(milliseconds: ms));
-        await pixels(tester, 'flow_none_$ms');
-      }
-    });
-
-    testWidgets('without a backdrop only the wave colour shows', (tester) async {
-      await show(tester, style, const Duration(milliseconds: 1000), withBackdrop: false);
-      expect(wavePainter(tester)!.picture, isNull);
+    testWidgets('without a backdrop the gradient is drawn alone', (tester) async {
+      await show(tester, style, const Duration(milliseconds: 500), withBackdrop: false);
+      expect(painter(tester)!.picture, isNull);
       await pixels(tester, 'no_backdrop');
     });
 
     testWidgets('strength 0 draws nothing and releases the picture', (tester) async {
       await show(tester, style, const Duration(milliseconds: 300));
-      expect(wavePainter(tester)!.picture, isNotNull);
+      expect(painter(tester)!.picture, isNotNull);
       await tester.pumpWidget(host(style.copyWith(strength: 0)));
       await tester.pump();
-      expect(wavePainter(tester)!.picture, isNull);
-      // Only the live content shows.
+      expect(painter(tester)!.picture, isNull);
       final off = await pixels(tester);
       await tester.pumpWidget(Directionality(
         textDirection: TextDirection.ltr,
-        child: Center(child: RepaintBoundary(key: boundary, child: SizedBox.fromSize(size: area, child: content()))),
+        child: Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: SizedBox.fromSize(
+              size: card,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
+                  child: content(card),
+                ),
+              ),
+            ),
+          ),
+        ),
       ));
-      final live = await pixels(tester);
-      expect(changed(off, live), 0);
+      expect(changed(off, await pixels(tester)), 0);
     });
 
     testWidgets('a new picture is taken each time the strength rises again', (tester) async {
       await show(tester, style, const Duration(milliseconds: 300));
-      final first = wavePainter(tester)!.picture;
+      final first = painter(tester)!.picture;
       await tester.pumpWidget(host(style.copyWith(strength: 0)));
       await tester.pump();
       await tester.pumpWidget(host(style));
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
-      final second = wavePainter(tester)!.picture;
+      final second = painter(tester)!.picture;
       expect(second, isNotNull);
       expect(identical(first, second), isFalse);
+    });
+
+    testWidgets('frames with colour at the phone size and on a photo card, for review', (tester) async {
+      for (final ms in <int>[2000, 2500, 3000, 3500, 4000]) {
+        await show(tester, const MeshGradientDistortion(opacity: 0.8), Duration(milliseconds: ms), speed: 2, area: phone);
+        await pixels(tester, 'phone_$ms');
+        await show(tester, const MeshGradientDistortion(opacity: 0.7).scaled(0.6), Duration(milliseconds: ms),
+            speed: 3, area: card);
+        await pixels(tester, 'card_$ms');
+      }
     });
   });
 }

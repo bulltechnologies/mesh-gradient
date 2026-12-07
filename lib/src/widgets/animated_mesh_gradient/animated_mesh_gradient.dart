@@ -68,7 +68,7 @@ class AnimatedMeshGradient extends StatefulWidget {
   /// The content a [AnimatedMeshGradientOptions.distortion] bends, marked
   /// with a [MeshGradientBackdrop] using the same controller. A picture of it
   /// is taken each time the distortion's strength rises above 0. Without one
-  /// there is nothing to bend, and only the wave's colour shows.
+  /// there is nothing to bend, and the gradient is drawn alone.
   final MeshGradientBackdropController? backdrop;
 
   /// Helper method that normalizes any list of 2..6 colors into a 4-color quad for the shader.
@@ -105,10 +105,9 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
   late final ValueNotifier<double> _timeNotifier;
   Ticker? _ticker;
 
-  // The wave (options.distortion): its own shader, clock and picture.
+  // The distortion (options.distortion): its own shader and picture.
   FragmentShader? _waveShader;
   bool _waveShaderLoading = false;
-  final ValueNotifier<double> _waveTimeNotifier = ValueNotifier<double>(0.0);
   ui.Image? _blank;
   MeshGradientWavePicture? _picture;
   // Bumped whenever a picture in flight is no longer wanted.
@@ -160,23 +159,20 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     });
   }
 
-  /// Starts the wave when its strength rises above 0, with a new picture of
-  /// the backdrop, and stops it and releases the picture when it returns to
-  /// 0.
+  /// Takes a new picture of the backdrop when the distortion's strength
+  /// rises above 0, and releases it when the strength returns to 0.
   void _syncWave(AnimatedMeshGradient? oldWidget) {
     final distortion = widget.options.distortion;
     if (distortion != null) _loadWaveShader();
     final active = distortion != null && distortion.strength > 0;
     if (active && !_waveActive) {
       _waveActive = true;
-      _waveTimeNotifier.value = 0;
       if (widget.backdrop != null) _scheduleCapture();
     } else if (!active && _waveActive) {
       _waveActive = false;
       _releasePicture();
     } else if (active && oldWidget != null && oldWidget.backdrop != widget.backdrop) {
       _releasePicture();
-      _waveTimeNotifier.value = 0;
       if (widget.backdrop != null) _scheduleCapture();
     }
   }
@@ -196,16 +192,14 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     final distortion = widget.options.distortion;
     MeshGradientWavePicture? picture;
     if (box is RenderBox && backdrop != null && distortion != null) {
-      // At the screen's own ratio (up to 3x): between waves the picture
-      // shows unbent and must look as sharp as the live content.
+      // At the screen's own ratio (up to 3x): where the bend is slight the
+      // picture must look as sharp as the live content.
       final ratio = math.min(View.of(context).devicePixelRatio, 3.0);
       try {
         final snapshot = await backdrop.capture(box, ratio);
         if (snapshot != null) {
           picture = MeshGradientWavePicture(
             sharp: snapshot.image,
-            near: _blurredCopy(snapshot.image, MeshGradientWavePainter.nearBlur * ratio, 0.5, snapshot.color),
-            far: _blurredCopy(snapshot.image, distortion.blur * ratio, 0.25, snapshot.color),
             rect: snapshot.rect,
             fill: snapshot.color,
           );
@@ -215,7 +209,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
           exception: error,
           stack: stack,
           library: 'mesh_gradient',
-          context: ErrorDescription('while taking a picture of the backdrop for the wave'),
+          context: ErrorDescription('while taking a picture of the backdrop for the distortion'),
         ));
       }
     }
@@ -223,36 +217,12 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
       picture?.dispose();
       return;
     }
-    // Without a picture only the wave's colour shows.
+    // Without a picture the gradient is drawn alone.
     setState(() {
       _picture?.dispose();
       _picture = picture;
       _capturing = false;
-      _waveTimeNotifier.value = 0;
     });
-  }
-
-  /// [source] blurred by [sigma] (in its own pixels), at [scale] of its size.
-  /// With a [fill] the picture's edges blur into the fill colour around it,
-  /// as the content does into the page; without one they are held.
-  static ui.Image _blurredCopy(ui.Image source, double sigma, double scale, Color fill) {
-    final tileMode = fill.a > 0 ? TileMode.decal : TileMode.clamp;
-    final width = math.max(1, (source.width * scale).round());
-    final height = math.max(1, (source.height * scale).round());
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.scale(width / source.width, height / source.height);
-    canvas.drawImage(
-      source,
-      Offset.zero,
-      Paint()
-        ..filterQuality = FilterQuality.medium
-        ..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: tileMode),
-    );
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(width, height);
-    picture.dispose();
-    return image;
   }
 
   void _releasePicture() {
@@ -351,12 +321,6 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     final effectiveSpeed = widget.options.speed * controllerSpeedMultiplier;
 
     _currentTime += deltaSeconds * effectiveSpeed;
-    // Wave time runs in real seconds (not options.speed), and waits at 0
-    // while a picture is being taken; set it first, as the painter repaints
-    // on the gradient time below.
-    if (_waveActive && !_capturing) {
-      _waveTimeNotifier.value += deltaSeconds * controllerSpeedMultiplier;
-    }
     _timeNotifier.value = _currentTime;
 
     // Mirror current time to controller without triggering circular callbacks
@@ -406,7 +370,6 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
       _removeControllerListeners(widget.controller!);
     }
     _timeNotifier.dispose();
-    _waveTimeNotifier.dispose();
     _shader?.dispose();
     _releasePicture();
     _waveShader?.dispose();
@@ -427,7 +390,6 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
           painter: MeshGradientWavePainter(
             shader: waveShader,
             timeNotifier: widget.seed != null ? null : _timeNotifier,
-            waveTimeNotifier: widget.seed != null ? null : _waveTimeNotifier,
             colors: widget.colors,
             options: widget.options,
             distortion: distortion,

@@ -60,11 +60,11 @@ class MeshGradientBackdropSnapshot {
   void dispose() => image.dispose();
 }
 
-/// Marks the content an [AnimatedMeshGradient] wave bends, through the
-/// gradient's `backdrop` controller.
+/// Marks the content an [AnimatedMeshGradient]'s distortion bends, through
+/// the gradient's `backdrop` controller.
 ///
 /// It is a repaint boundary: the gradient reads its last painted frame when
-/// the wave starts. Put it around what is painted beneath the gradient, and
+/// the distortion starts. Put it around what is painted beneath the gradient, and
 /// not around the gradient itself or anything drawn above it, or those would
 /// be in the picture too.
 class MeshGradientBackdrop extends SingleChildRenderObjectWidget {

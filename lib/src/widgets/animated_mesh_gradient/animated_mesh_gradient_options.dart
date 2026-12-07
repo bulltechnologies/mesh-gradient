@@ -11,7 +11,7 @@ class AnimatedMeshGradientOptions {
   /// - [grain]: Acrylic grain noise texture overlay intensity (0.0 to 1.0). Default is `0.0`.
   /// - [targetFps]: Optional target frame rate (15 to 120 FPS). If set to `null` or `0`,
   ///   renders at the device's native refresh rate (e.g. 120 Hz ProMotion). Default is `60`.
-  /// - [distortion]: Optional wave that bends the content behind the gradient
+  /// - [distortion]: Optionally bends the content behind the gradient
   ///   (see [AnimatedMeshGradient.backdrop]). Default is `null` (off).
   const AnimatedMeshGradientOptions({
     this.frequency = 5.0,
@@ -47,9 +47,9 @@ class AnimatedMeshGradientOptions {
   /// Set to `null` for native screen refresh rate (e.g. 120 Hz on ProMotion devices).
   final int? targetFps;
 
-  /// An optional wave that bends the content behind the gradient and lays
-  /// the gradient's colour on its front. `null` turns it off and draws the
-  /// gradient exactly as without it.
+  /// Optionally bends the content behind the gradient, as if the mesh were
+  /// moving glass. `null` turns it off and draws the gradient exactly as
+  /// without it.
   final MeshGradientDistortion? distortion;
 
   /// Creates a copy of these options with the given fields replaced by new values.

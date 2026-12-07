@@ -243,14 +243,15 @@ ValueListenableBuilder(
 - `grain`: Adds a grainy texture on the gradient. Values can range from 0 to 1.
 - `seed`: A seed value that gives back a static snapshot of the animation. This stops the animation.
 
-## Distortion wave
+## Distortion
 
-`AnimatedMeshGradientOptions.distortion` adds a wave that bends the content
-behind the gradient, for "AI is working" states. Mark the content with a
-`MeshGradientBackdrop` and pass the same controller to the gradient. When the
-wave's `strength` rises above 0, a picture of the content is taken, and the
-wave lifts it like a lens, blurs it around the front, splits its colours where
-it moved, and lays the gradient's colour on the front and the edges. Animate
+`AnimatedMeshGradientOptions.distortion` makes the gradient bend the content
+behind it, as if the mesh were a sheet of moving glass, for "AI is working"
+states. Mark the content with a `MeshGradientBackdrop` and pass the same
+controller to the gradient. When `strength` rises above 0, a picture of the
+content is taken and pushed along the slopes of a calm, broad copy of the
+gradient's own field, so it swells in a few broad places that drift with the
+mesh. The gradient itself looks as it does without a distortion. Animate
 `strength` back to 0 to fade it out and release the picture.
 
 ```dart
@@ -262,15 +263,24 @@ Stack(children: [
     colors: colors,
     backdrop: backdrop,
     options: AnimatedMeshGradientOptions(
-      distortion: MeshGradientDistortion.vertical(strength: working ? 1 : 0),
+      distortion: MeshGradientDistortion(strength: working ? 1 : 0),
     ),
   ),
 ]);
 ```
 
+- `flow`: how far the content is pushed at most, in logical pixels (40).
+- `flowBreadth`: over what share of the short side the swells are read (0.25);
+  larger is broader, with fewer swells.
+- `flowPace`: how fast the swells drift relative to the gradient (0.15).
+- `flowTwist`: how much the swells turn with the mesh (0.35); lower folds
+  them into fewer, broader swells.
+- `flowAberration`: how far red and blue part, as a share of the push (0.2,
+  at most 4 pixels).
+
 Put the backdrop around what is painted beneath the gradient only, not
-around the gradient or anything above it. `scaled()` adapts the lengths to
-an area smaller than a phone screen.
+around the gradient or anything above it. `scaled()` adapts `flow` to an area
+smaller than a phone screen.
 
 # Credits
 
@@ -278,7 +288,7 @@ an area smaller than a phone screen.
 
 - [flutter_shaders](https://pub.dev/packages/flutter_shaders)
 
-The distortion wave's model and shaders are ported from
+The distortion's five-sample colour split is ported from
 [Libraries.dev distortion-waves](https://libraries.dev/waves)
 (MIT, © 2026 Jakub Antalik; see `third_party/distortion_waves/LICENSE`).
 
