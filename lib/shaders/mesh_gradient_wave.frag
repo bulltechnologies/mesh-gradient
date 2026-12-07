@@ -31,17 +31,25 @@ uniform vec3 uColor2;
 uniform vec3 uColor3;
 uniform vec3 uColor4;
 
-uniform float uColor1Alpha;
-uniform float uColor2Alpha;
-uniform float uColor3Alpha;
-uniform float uColor4Alpha;
+// Impeller on Metal binds every uniform to its own buffer slot, and Metal has
+// 31 of them (0-30). Thirty-five separate uniforms failed to build on iPhone,
+// so related values are packed into vec4 and mat4. The float order is
+// unchanged (a mat4 takes 16 floats, column by column, and column i is
+// m[i]), so the painter's setFloat indices still line up. The #defines keep
+// the old names for the body below.
+uniform vec4 uAlphas; // colour 1..4 alpha
+#define uColor1Alpha uAlphas.x
+#define uColor2Alpha uAlphas.y
+#define uColor3Alpha uAlphas.z
+#define uColor4Alpha uAlphas.w
 
 uniform float uStrength;
 // The wave's field (MeshGradientWaveFront.packed).
-uniform vec4 uF0;    // originX, originY, spine, radius
-uniform vec4 uF1;    // squash, time, energy, swell
-uniform vec4 uF2;    // width, height, gravity, glow
-uniform vec4 uF3;    // clearRadius, rim, tilt, ring
+uniform mat4 uFA;    // columns uF0..uF3
+#define uF0 uFA[0]   // originX, originY, spine, radius
+#define uF1 uFA[1]   // squash, time, energy, swell
+#define uF2 uFA[2]   // width, height, gravity, glow
+#define uF3 uFA[3]   // clearRadius, rim, tilt, ring
 uniform vec4 uF4;    // hold, launched, hairClearRadius, -
 uniform vec4 uLens;  // amplitude, lensWidth, aberration, -
 uniform vec4 uBlur;  // blur, blurAhead, blurBehind, nearBlur
@@ -51,10 +59,11 @@ uniform vec4 uHair;  // hairlineWidth, hairlineOpacity, hairlineWhite, -
 uniform vec4 uMix;   // opacity, tint, picture on (0/1), -
 uniform vec4 uRegion; // the picture's rect in the gradient: left, top, width, height
 uniform vec4 uFill;  // premultiplied colour under the picture
-uniform vec4 uL0;    // edge lumps: centre, length, depth, -
-uniform vec4 uL1;
-uniform vec4 uL2;
-uniform vec4 uL3;
+uniform mat4 uLA;    // edge lumps uL0..uL3: centre, length, depth, -
+#define uL0 uLA[0]
+#define uL1 uLA[1]
+#define uL2 uLA[2]
+#define uL3 uLA[3]
 uniform vec4 uL4;
 uniform vec4 uL5;
 uniform vec4 uL6;
