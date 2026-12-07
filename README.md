@@ -250,8 +250,9 @@ behind it, as if the mesh were a sheet of moving glass, for "AI is working"
 states. Mark the content with a `MeshGradientBackdrop` and pass the same
 controller to the gradient. When `strength` rises above 0, a picture of the
 content is taken and pushed along the slopes of a calm, broad copy of the
-gradient's own field, so it swells in a few broad places that drift with the
-mesh. The gradient itself looks as it does without a distortion. Animate
+gradient's own field, so it swells in a few broad places. The field also
+turns and circles at a steady rate, so the swells keep travelling across the
+content for as long as the distortion is shown. The gradient itself looks as it does without a distortion. Animate
 `strength` back to 0 to fade it out and release the picture.
 
 ```dart

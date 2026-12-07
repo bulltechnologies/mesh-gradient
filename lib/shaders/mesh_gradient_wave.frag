@@ -113,14 +113,24 @@ vec4 meshColorOf(vec2 bands)
 
 // ─── The bend ────────────────────────────────────────────────────────────────
 
+// How fast the sheet turns and circles, per unit of its clock: steady, so the
+// bend never settles. The mesh's noise alone turns it at a wandering rate
+// that can all but stop, and did (7 December 2026).
+const float kSpin = 0.3;
+const vec2 kCircle = vec2(0.37, 0.26);
+const float kCircleSize = 0.22;
+
 // The calm copy of the gradient the content lies under, read as the thickness
 // of a sheet of glass: the gradient's own turning blends, on a slower clock
 // (uFlow.z of the gradient's pace), turning less (uMix.w of its twist, so
 // they fold into fewer bands) and without its quick sine ripples, with wider,
-// softer bands. Few, broad swells that drift with the mesh.
+// softer bands. On top, the sheet turns and circles steadily, so its few,
+// broad swells keep travelling across the content.
 float sheetAt(vec2 p)
 {
-    vec2 tuv = meshCoords(p, uTime * uFlow.z, uMix.w, 0.0);
+    float t = uTime * uFlow.z;
+    vec2 tuv = meshCoords(p, t, uMix.w, 0.0);
+    tuv = tuv * Rot(t * kSpin) + kCircleSize * vec2(sin(t * kCircle.x), cos(t * kCircle.y));
     return S(-0.55, 0.45, (tuv * kRotMinus5).x) + S(0.7, -0.55, tuv.y);
 }
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -186,8 +187,9 @@ void main() {
 
     /// Changed pixels between frames 100 ms apart, summed over a second, at
     /// the phone's size and Kalo's pace, with no colour drawn.
-    Future<int> motion(WidgetTester tester, MeshGradientDistortion distortion, String name) async {
-      await show(tester, distortion.copyWith(opacity: 0.0001), const Duration(seconds: 2), speed: 2, area: phone);
+    Future<int> motion(WidgetTester tester, MeshGradientDistortion distortion, String name,
+        {Duration after = const Duration(seconds: 2), double speed = 2}) async {
+      await show(tester, distortion.copyWith(opacity: 0.0001), after, speed: speed, area: phone);
       var total = 0;
       var previous = await pixels(tester, '${name}_0');
       for (var i = 1; i <= 10; i++) {
@@ -348,6 +350,26 @@ void main() {
       // ignore: avoid_print
       print('changed pixels over 1 s at 100 ms steps: calm $calm, busy $busy');
       expect(calm, lessThan(busy * 0.35));
+    });
+
+    testWidgets('the bend keeps moving, as much late as early', (tester) async {
+      // Each second of a long run, at both of Kalo's paces: the bend must not
+      // settle once the picture is in. It did (7 December 2026): its only
+      // motion was the mesh's noise turn, which fell from 155k changed pixels
+      // in the first second to 15k by the fifteenth.
+      for (final speed in [2.0, 3.0]) {
+        final seconds = <int>[];
+        for (final at in [1, 4, 8, 15]) {
+          seconds.add(await motion(tester, style, 'steady_${speed}_$at', after: Duration(seconds: at), speed: speed));
+        }
+        // ignore: avoid_print
+        print('speed $speed: changed pixels in the second after 1, 4, 8, 15 s: $seconds');
+        final most = seconds.reduce(math.max);
+        for (final s in seconds) {
+          expect(s, greaterThan(phone.width * phone.height * 0.2), reason: 'moving every second');
+          expect(s, greaterThan(most * 0.4), reason: 'never settling');
+        }
+      }
     });
 
     testWidgets('without a backdrop the gradient is drawn alone', (tester) async {

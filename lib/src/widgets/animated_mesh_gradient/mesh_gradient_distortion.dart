@@ -8,8 +8,9 @@ import 'package:flutter/foundation.dart';
 /// calm, broad copy of the gradient's own field: the same turning blends that
 /// make its colours, on a slower clock ([flowPace]), turning less
 /// ([flowTwist]), without their quick ripples and read across a wide span
-/// ([flowBreadth]), so the content swells in a few broad places that drift
-/// with the mesh. The gradient itself is drawn as it is without a
+/// ([flowBreadth]), so the content swells in a few broad places. The field
+/// also turns and circles at a steady rate, so the swells keep travelling
+/// across the content and never settle. The gradient itself is drawn as it is without a
 /// distortion, at [opacity].
 ///
 /// The content to bend is marked with a [MeshGradientBackdrop] and passed to
@@ -52,8 +53,9 @@ class MeshGradientDistortion {
   /// is broader and smoother, with fewer swells.
   final double flowBreadth;
 
-  /// How fast the swells drift, as a share of the gradient's own pace: below
-  /// 1 they move more slowly than the colours.
+  /// How fast the swells travel, as a share of the gradient's own pace: below
+  /// 1 they move more slowly than the colours. Their motion is steady at any
+  /// pace above 0.
   final double flowPace;
 
   /// How much the swells turn with the mesh, as a share of its own turning:
