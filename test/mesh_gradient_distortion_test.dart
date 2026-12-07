@@ -253,9 +253,9 @@ void main() {
       final picture = wavePainter(tester)!.picture;
       expect(picture, isNotNull);
       expect(picture!.rect, Offset.zero & area);
-      expect(picture.sharp.width, area.width.round() * 2, reason: 'device pixel ratio 3 is capped at 2');
-      expect(picture.near.width, area.width.round(), reason: 'near copy at half size');
-      expect(picture.far.width, (area.width * 2 * 0.25).round(), reason: 'far copy at a quarter');
+      expect(picture.sharp.width, area.width.round() * 3, reason: "at the test view's ratio, 3");
+      expect(picture.near.width, (area.width * 3 * 0.5).round(), reason: 'near copy at half size');
+      expect(picture.far.width, (area.width * 3 * 0.25).round(), reason: 'far copy at a quarter');
       expect(picture.fill, const Color(0xFFFFFFFF));
     });
 
@@ -287,6 +287,58 @@ void main() {
       final pictured = await pixels(tester, 'pictured_start');
       expect(changed(live, pictured), lessThan(area.width * area.height * 0.01),
           reason: 'at time 0 nothing is bent, so the picture covers the content exactly');
+    });
+
+    testWidgets('with a fill, the picture lies on it past the content, with no box edge', (tester) async {
+      const bendOnly = MeshGradientDistortion(tint: 0, opacity: 0.0001, rimStrength: 0, hairlineOpacity: 0);
+      const fill = Color(0xFFE04040);
+      Widget inset(MeshGradientDistortion distortion) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: RepaintBoundary(
+                key: boundary,
+                child: SizedBox.fromSize(
+                  size: area,
+                  child: Stack(fit: StackFit.expand, children: [
+                    const ColoredBox(color: Color(0xFF000000)),
+                    Padding(
+                      padding: const EdgeInsets.all(40),
+                      child: MeshGradientBackdrop(
+                        controller: backdrop,
+                        color: fill,
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            maxWidth: double.infinity,
+                            maxHeight: double.infinity,
+                            child: content(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    AnimatedMeshGradient(
+                      colors: colors,
+                      backdrop: backdrop,
+                      options: AnimatedMeshGradientOptions(distortion: distortion),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          );
+      await loadShaders(tester);
+      await tester.pumpWidget(inset(bendOnly.copyWith(strength: 0)));
+      await tester.pump();
+      await tester.pumpWidget(inset(bendOnly));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      final picture = wavePainter(tester)!.picture!;
+      expect(picture.rect, const Rect.fromLTWH(40, 40, 160, 320));
+      final bytes = await pixels(tester, 'fill_around');
+      int at(int x, int y) => bytes[(y * area.width.round() + x) * 4];
+      expect(at(10, 10), greaterThan(200), reason: 'outside the content: the fill (red), not the live black');
+      expect(at(120, 200), isNot(greaterThan(200)), reason: 'inside: the content');
     });
 
     testWidgets('frames of the full look, with colour, for review', (tester) async {

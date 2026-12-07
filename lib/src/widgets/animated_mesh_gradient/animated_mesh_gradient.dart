@@ -196,15 +196,16 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
     final distortion = widget.options.distortion;
     MeshGradientWavePicture? picture;
     if (box is RenderBox && backdrop != null && distortion != null) {
-      // The picture is blurred and bent, so more than 2x buys nothing.
-      final ratio = math.min(View.of(context).devicePixelRatio, 2.0);
+      // At the screen's own ratio (up to 3x): between waves the picture
+      // shows unbent and must look as sharp as the live content.
+      final ratio = math.min(View.of(context).devicePixelRatio, 3.0);
       try {
         final snapshot = await backdrop.capture(box, ratio);
         if (snapshot != null) {
           picture = MeshGradientWavePicture(
             sharp: snapshot.image,
-            near: _blurredCopy(snapshot.image, MeshGradientWavePainter.nearBlur * ratio, 0.5),
-            far: _blurredCopy(snapshot.image, distortion.blur * ratio, 0.25),
+            near: _blurredCopy(snapshot.image, MeshGradientWavePainter.nearBlur * ratio, 0.5, snapshot.color),
+            far: _blurredCopy(snapshot.image, distortion.blur * ratio, 0.25, snapshot.color),
             rect: snapshot.rect,
             fill: snapshot.color,
           );
@@ -232,7 +233,10 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
   }
 
   /// [source] blurred by [sigma] (in its own pixels), at [scale] of its size.
-  static ui.Image _blurredCopy(ui.Image source, double sigma, double scale) {
+  /// With a [fill] the picture's edges blur into the fill colour around it,
+  /// as the content does into the page; without one they are held.
+  static ui.Image _blurredCopy(ui.Image source, double sigma, double scale, Color fill) {
+    final tileMode = fill.a > 0 ? TileMode.decal : TileMode.clamp;
     final width = math.max(1, (source.width * scale).round());
     final height = math.max(1, (source.height * scale).round());
     final recorder = ui.PictureRecorder();
@@ -243,7 +247,7 @@ class _AnimatedMeshGradientState extends State<AnimatedMeshGradient>
       Offset.zero,
       Paint()
         ..filterQuality = FilterQuality.medium
-        ..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
+        ..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: tileMode),
     );
     final picture = recorder.endRecording();
     final image = picture.toImageSync(width, height);

@@ -188,9 +188,16 @@ float copyCoverage(float radius, float from, float to)
 }
 
 // The picture at q (gradient pixels), blurred by `radius`, over the fill.
+// With a fill, the picture lies on it, and outside the picture is the fill;
+// without one, the picture's edge pixels are held.
 vec4 pictureAt(vec2 q, float radius)
 {
-    vec2 uv = clamp((q - uRegion.xy) / uRegion.zw, vec2(0.0), vec2(1.0));
+    vec2 raw = (q - uRegion.xy) / uRegion.zw;
+    vec2 uv = clamp(raw, vec2(0.0), vec2(1.0));
+    if (uFill.a > 0.0 && (raw.x != uv.x || raw.y != uv.y)) {
+        // Off the picture the blurred copies have faded to the fill already.
+        return uFill;
+    }
     vec4 c = texture(uSharp, uv);
     float nearBlur = uBlur.w;
     if (radius > 0.01) {
@@ -303,11 +310,12 @@ void main()
     vec2 s = p - swollen + inward * pulled * exp(-r / 900.0);
     vec2 split = (swollen - inward * pulled * exp(-r / 240.0)) * uLens.z;
 
-    // ── The picture: drawn only where it was taken, sampled where the lens
-    // moved it, blurred around the front.
+    // ── The picture, sampled where the lens moved it, blurred around the
+    // front: over the whole area when it has a fill to lie on, otherwise
+    // only where it was taken.
     vec4 content = vec4(0.0);
-    bool inside = uMix.z > 0.5 && p.x >= uRegion.x && p.y >= uRegion.y
-        && p.x <= uRegion.x + uRegion.z && p.y <= uRegion.y + uRegion.w;
+    bool inside = uMix.z > 0.5 && (uFill.a > 0.0 || (p.x >= uRegion.x && p.y >= uRegion.y
+        && p.x <= uRegion.x + uRegion.z && p.y <= uRegion.y + uRegion.w));
     if (inside) {
         float bd = distanceAt(s);
         float bu = bd / (bd > 0.0 ? uBlur.y : uBlur.z);

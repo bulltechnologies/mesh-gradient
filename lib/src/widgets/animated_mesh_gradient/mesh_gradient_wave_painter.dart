@@ -133,9 +133,11 @@ class MeshGradientWavePainter extends CustomPainter {
       put(lumps[l * 3 + 2]);
       put(0);
     }
-    shader.setImageSampler(0, picture?.sharp ?? blank);
-    shader.setImageSampler(1, picture?.near ?? blank);
-    shader.setImageSampler(2, picture?.far ?? blank);
+    // Bilinear: the lens samples between pixels, and the blurred copies are
+    // smaller than the area they cover.
+    shader.setImageSampler(0, picture?.sharp ?? blank, filterQuality: FilterQuality.low);
+    shader.setImageSampler(1, picture?.near ?? blank, filterQuality: FilterQuality.low);
+    shader.setImageSampler(2, picture?.far ?? blank, filterQuality: FilterQuality.low);
 
     _paint.shader = shader;
     canvas.drawRect(Offset.zero & size, _paint);

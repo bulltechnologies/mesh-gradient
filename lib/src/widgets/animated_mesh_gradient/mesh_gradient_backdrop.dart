@@ -72,8 +72,10 @@ class MeshGradientBackdrop extends SingleChildRenderObjectWidget {
 
   final MeshGradientBackdropController controller;
 
-  /// Drawn under the picture (not live) where the content is see-through:
-  /// usually the page's background colour.
+  /// Drawn under the picture (not live) where the content is see-through,
+  /// and around it wherever the gradient reaches past the content: usually
+  /// the page's background colour. Transparent (the default) draws the
+  /// picture only where it was taken.
   final Color color;
 
   @override
